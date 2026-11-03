@@ -18,7 +18,7 @@ import { getMarketDb, marketDbExists } from './db'
 export type { StrategyBundle, StrategyData, StrategyVersionDef } from '../../strategy/types'
 
 // ==================== 策略模拟（A‴ 方案）数据服务（仅服务端，只读查询） ====================
-// 版本化：条件参数集 = 版本（当前 v1）；改条件在 STRATEGY_VERSIONS 追加 v2/v3…（保留历史版本），
+// 版本化：条件参数集 = 版本；改条件在 STRATEGY_VERSIONS 追加 v2/v3…（保留历史版本），
 // 页面按版本回放并对比净值曲线，注册表末位 = 当前执行版本。
 // 买入：概念热力日榜前 walkN 名逐个校验「周榜排名 weeks 周连升 + 板块内有候选」，
 //       第一个双通过板块入选；候选 = 当日出 B 点（lib/trading/signal 的 dailySignals，
@@ -65,9 +65,28 @@ export const STRATEGY_VERSIONS: StrategyVersionDef[] = [
       maxPick: 2,
       bPoint: { ...DEFAULT_B_POINT, runDays: 4, highTol: 1 }
     }
+  },
+  {
+    // 收益率优先版（2026-11-03 定版，v2 基础上仅动两参数：B点均线门槛 MA30→MA90、持仓上限 前2→前1）：
+    //   全窗口 03-24~11-03 +116.97%/胜率 68.8%（11/16）/回撤 13.37%——收益/胜率/回撤三轴全面优于 v2；
+    //   Q2 +77.61%/75.0%；H2 +22.16%/62.5%（H2 亦全面压 v2 的 +4.51%/38.5%）。
+    //   扫描反面教训：MA90 不可再叠涨幅带上移（pctHi≥4.5 崩至 +44~55%）或止盈放宽（tp≥8% 崩至负收益）
+    id: 'v3',
+    label: '收益率优先版：B点MA90 · 单只持仓（其余同 v2，当前执行）',
+    start: '2026-11-02',
+    params: {
+      walkN: 15,
+      weeks: 3,
+      pctLo: 2.5,
+      pctHi: 4,
+      takeProfit: 0.06,
+      stopBuffer: 0.03,
+      maxPick: 1,
+      bPoint: { ...DEFAULT_B_POINT, runDays: 4, highTol: 1, maDays: 90 }
+    }
   }
   // 以后更改条件在此追加，例如：
-  // { id: 'v3', label: '走查深度 15→30 + B 点窗口 4→5 日', start: '2026-11-02',
+  // { id: 'v4', label: '走查深度 15→30 + B 点窗口 4→5 日', start: '2026-11-02',
   //   params: { …BASE_PARAMS, walkN: 30, bPoint: { …DEFAULT_B_POINT, runDays: 5 } } }
 ]
 export const ACTIVE_VERSION: StrategyVersionDef = STRATEGY_VERSIONS[STRATEGY_VERSIONS.length - 1] as StrategyVersionDef
