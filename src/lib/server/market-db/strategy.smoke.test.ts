@@ -77,9 +77,9 @@ describe.skipIf(!existsSync(resolve(process.cwd(), 'dbdata/market.db')))('loadSt
         expect(pickedRow.rising).toBe(true)
       }
 
-      // 版本注册表：v1 进攻版 + v2 收益率优先版（原 v3 改号，旧攻守均衡版已删；当前执行；追加 v3 时本断言须一并更新）
-      expect(STRATEGY_VERSIONS.map((v) => v.id)).toEqual(['v1', 'v2'])
-      expect(ACTIVE_VERSION.id).toBe('v2')
+      // 版本注册表：v1 进攻版 + v2 攻守均衡版 + v3 收益率优先版（当前执行；追加 v4 时本断言须一并更新）
+      expect(STRATEGY_VERSIONS.map((v) => v.id)).toEqual(['v1', 'v2', 'v3'])
+      expect(ACTIVE_VERSION.id).toBe('v3')
       expect(ACTIVE_VERSION.start).toBe('2026-11-02')
       expect(ACTIVE_VERSION.params).toMatchObject({
         walkN: 15,
@@ -90,7 +90,7 @@ describe.skipIf(!existsSync(resolve(process.cwd(), 'dbdata/market.db')))('loadSt
         stopBuffer: 0.03,
         maxPick: 1
       })
-      // v2 的 B 点与 v1 差异：窗口 3→4 日、高点容差 0.999→1（平高亦算）、均线门槛 MA30→MA90
+      // v3 的 B 点与 v1 差异：窗口 3→4 日、高点容差 0.999→1（平高亦算）、均线门槛 MA30→MA90
       expect(ACTIVE_VERSION.params.bPoint).toMatchObject({
         ...STRATEGY_VERSIONS[0]!.params.bPoint,
         runDays: 4,
