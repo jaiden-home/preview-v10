@@ -49,30 +49,14 @@ export const STRATEGY_VERSIONS: StrategyVersionDef[] = [
     params: BASE_PARAMS
   },
   {
-    // 攻守均衡版（2026-11-03 定版，v1×v2 参数混合十轮扫描取稳健内点：选股承防守口径，止盈/缓冲取两版中值，持仓上限收敛至前 2）：
-    //   全窗口 03-24~11-02 +96.88%/回撤 17.0%/胜率 54%（v1 同窗 +1.64%）；
-    //   Q2 窗口 +110.64%/回撤 15.2%/胜率 77%；H2 窗口 +4.51%（让渡 v1 +62.84%——趋势市进攻性仍是 v1 强项）
-    id: 'v2',
-    label: '攻守均衡版：B点4日·平高 · 涨幅2.5~4% · 走查前15 · 止盈6%/缓冲3% · 前2只',
-    start: '2026-11-02',
-    params: {
-      walkN: 15,
-      weeks: 3,
-      pctLo: 2.5,
-      pctHi: 4,
-      takeProfit: 0.06,
-      stopBuffer: 0.03,
-      maxPick: 2,
-      bPoint: { ...DEFAULT_B_POINT, runDays: 4, highTol: 1 }
-    }
-  },
-  {
-    // 收益率优先版（2026-11-03 定版，v2 基础上仅动两参数：B点均线门槛 MA30→MA90、持仓上限 前2→前1）：
-    //   全窗口 03-24~11-03 +116.97%/胜率 68.8%（11/16）/回撤 13.37%——收益/胜率/回撤三轴全面优于 v2；
-    //   Q2 +77.61%/75.0%；H2 +22.16%/62.5%（H2 亦全面压 v2 的 +4.51%/38.5%）。
+    // 收益率优先版（2026-11-03 定版；原 v3——旧 v2 攻守均衡版已删，本版顺位改号 v2，参数未动。
+    //   旧 v2 = B点4日·平高 · 涨幅2.5~4% · 走查前15 · 止盈6%/缓冲3% · 前2只，本版在其基础上仅动两参数：
+    //   B点均线门槛 MA30→MA90、持仓上限 前2→前1）：
+    //   全窗口 03-24~11-03 +116.97%/胜率 68.8%（11/16）/回撤 13.37%——收益/胜率/回撤三轴全面优于旧 v2；
+    //   Q2 +77.61%/75.0%；H2 +22.16%/62.5%（H2 亦全面压旧 v2 的 +4.51%/38.5%）。
     //   扫描反面教训：MA90 不可再叠涨幅带上移（pctHi≥4.5 崩至 +44~55%）或止盈放宽（tp≥8% 崩至负收益）
-    id: 'v3',
-    label: '收益率优先版：B点MA90 · 单只持仓（其余同 v2，当前执行）',
+    id: 'v2',
+    label: '收益率优先版：B点MA90 · 单只持仓（当前执行）',
     start: '2026-11-02',
     params: {
       walkN: 15,
@@ -86,7 +70,7 @@ export const STRATEGY_VERSIONS: StrategyVersionDef[] = [
     }
   }
   // 以后更改条件在此追加，例如：
-  // { id: 'v4', label: '走查深度 15→30 + B 点窗口 4→5 日', start: '2026-11-02',
+  // { id: 'v3', label: '走查深度 15→30 + B 点窗口 4→5 日', start: '2026-11-02',
   //   params: { …BASE_PARAMS, walkN: 30, bPoint: { …DEFAULT_B_POINT, runDays: 5 } } }
 ]
 export const ACTIVE_VERSION: StrategyVersionDef = STRATEGY_VERSIONS[STRATEGY_VERSIONS.length - 1] as StrategyVersionDef
