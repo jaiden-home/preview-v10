@@ -4517,6 +4517,17 @@ body {
   color: var(--tb-text-sub);
 }
 
+/* 代码列链接（策略页持仓/成交 → /trade 深链）：常态与文本同色，悬停换品牌蓝 */
+#app .strategy-table a.cell-code-link {
+  color: inherit;
+  transition: color 0.2s ease;
+}
+
+#app .strategy-table a.cell-code-link:hover,
+#app .strategy-table a.cell-code-link:focus-visible {
+  color: var(--tb-active);
+}
+
 #app .strategy-tag {
   display: inline-block;
   font-size: 11px;

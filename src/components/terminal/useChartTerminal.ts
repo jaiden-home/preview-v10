@@ -119,9 +119,14 @@ export function useChartTerminal(options: UseChartTerminalOptions) {
     terminalRef.current?.setFundamental(data)
   }
 
-  /** 注入/清除极速模拟买卖点徽记（回放页专用，本地单一用户；见 ChartTerminal.setSimSignals） */
+  /** 注入/清除买卖点徽记（/simtrade 与 /trade 策略信号共用；本地单一用户，见 ChartTerminal.setSimSignals） */
   const setSimSignals = (points: SignalPoint[] | null) => {
     terminalRef.current?.setSimSignals(points)
+  }
+
+  /** 滚动到指定时间戳的 K 线柱（/trade 深链定位，见 ChartTerminal.scrollToTimestamp） */
+  const scrollToTimestamp = (timestamp: number) => {
+    terminalRef.current?.scrollToTimestamp(timestamp)
   }
 
   const toggleTheme = () => {
@@ -190,6 +195,7 @@ export function useChartTerminal(options: UseChartTerminalOptions) {
     setSymbol,
     setFundamental,
     setSimSignals,
+    scrollToTimestamp,
     toggleTheme,
     periodKey,
     changePeriod,

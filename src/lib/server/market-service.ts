@@ -1,5 +1,5 @@
 import type { KLineData, Period } from 'klinecharts'
-import { BAR_LIMIT, TIMESPAN_MILLIS } from '../chart/constants'
+import { BAR_LIMIT, DAY_WINDOW_FACTOR, TIMESPAN_MILLIS } from '../chart/constants'
 import type {
   BoardRankItem,
   MarketOverview,
@@ -160,7 +160,8 @@ export const fetchInitialTerminalData = async (
   const provider = getProvider()
   const dayPeriod: Period = { span: 1, type: 'day' }
   const to = Date.now()
-  const from = to - BAR_LIMIT * TIMESPAN_MILLIS.day
+  // 日线窗口按自然日兑水（DAY_WINDOW_FACTOR），保证初始日 K 足额 640 根
+  const from = to - BAR_LIMIT * DAY_WINDOW_FACTOR * TIMESPAN_MILLIS.day
   const [quote, initialBars] = await Promise.all([
     withTimeout(provider.fetchQuote(symbol)),
     withTimeout(provider.fetchKLines(symbol, dayPeriod, from, to))

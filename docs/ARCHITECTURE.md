@@ -74,7 +74,7 @@ flowchart TB
 
 **请求链路（两类）：**
 
-1. **页面请求**：浏览器 → `proxy`（边缘校验 + requestId）→ RSC 页面 → `fetchInitialTerminalData`（服务端并行拉 quote + 500 根日 K，各自 3s 超时，失败回退 null 不阻塞渲染）→ SSR HTML → 客户端水合 → `ChartTerminal.init()` 动态加载 klinecharts。
+1. **页面请求**：浏览器 → `proxy`（边缘校验 + requestId）→ RSC 页面 → `fetchInitialTerminalData`（服务端并行拉 quote + 640 根日 K，各自 3s 超时，失败回退 null 不阻塞渲染）→ SSR HTML → 客户端水合 → `ChartTerminal.init()` 动态加载 klinecharts。
 2. **数据请求**：水合后图表 → BFF Route Handler（zod 校验 → 限流 → TTL 缓存/在途去重 → 上游 fetch，GBK 解码 + 5s 超时）。
 
 **分层依赖规则**：`app/`（路由与 BFF）→ `components/`（React 视图）→ `lib/chart/`（与环境无关的图表域逻辑，可被 SSR 与客户端共同引用）→ `lib/server/`（仅服务端，纯 Node 依赖）。`lib/chart/terminal.ts`、`registers.ts` 内部对 klinecharts 一律动态 `import()`，保证不进入服务端模块图。
@@ -226,7 +226,7 @@ flowchart TD
 
 ### 4.6 模拟交易层（`components/trading/` + `lib/trading/`）
 
-`/trade` 页（`PaperTrading`）为纯客户端虚拟账户：localStorage 持久化、BFF 行情 15s 轮询（当前标的 + 持仓标的，与行情终端同频）、跨交易日自动滚动当日盈亏基准并解冻 T+1 持仓；行情图表复用行情页组件（`useChartTerminal` + 精简周期组），与交易标的双向同步。
+`/trade` 页（`PaperTrading`）为纯客户端虚拟账户：localStorage 持久化、BFF 行情 15s 轮询（当前标的 + 持仓标的，与行情终端同频）、跨交易日自动滚动当日盈亏基准并解冻 T+1 持仓；支持 `?symbol=` 深链（挂载时解析，优先于本地偏好，非法代码回退偏好/默认，页内切标的不回写 URL）；行情图表复用行情页组件（`useChartTerminal` + 精简周期组），与交易标的双向同步；图表对已加载日 K 全历史因果求值策略买卖点并标注 B/S 徽记（`SIM_SIGNAL` 指标，`dailySignals` 与 /simtrade 同规则）。
 
 | 模块                                     | 职责                                                                                                                                              |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -253,7 +253,7 @@ sequenceDiagram
     P->>F: Promise.all([quote, kline])
     par 各自 3s 超时兜底
         F->>U: qt.gtimg.cn 快照
-        F->>U: ifzq.gtimg.cn 500 根日 K(qfq)
+        F->>U: ifzq.gtimg.cn 800 根日 K(qfq，出口截 640)
     end
     F-->>P: { quote?, bars? }（失败为 null）
     P-->>B: SSR HTML（信息表格真实数据 + meta）
@@ -275,16 +275,16 @@ sequenceDiagram
 
 `createDataLoader`（`lib/chart/data-loader.ts`）实现 klinecharts 的 `DataLoader` 协议：
 
-| 能力                   | 实现                                                                                                                                |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **init**               | 时间窗 `from = to − BAR_LIMIT(500) × span`；分时激活时改拉 `/api/timeshare` 全量                                                    |
-| **forward / backward** | 分别以 `to = timestamp − 1` / `from = timestamp + 1` 向更早加载，每次 500 根                                                        |
-| **15s 轮询**           | `subscribeBar` 内 `setInterval(POLL_INTERVAL_MS = 15000)` 替代 WebSocket（A 股无免费浏览器 WS 行情）；普通周期轮询窗口取最近 20 根  |
-| **更新去重**           | `emitIfChanged`：timestamp/close/volume 均未变化则跳过，避免无意义重绘                                                              |
-| **订阅过期守卫**       | 订阅快照时分时状态 `pollTimeShare !== timeShareState.active` 即停止注入                                                             |
-| **在途切走保护**       | 加载期间切换周期/标的则放弃注入旧响应                                                                                               |
-| **跨日重载**           | 分时轮询发现 `snapshot.date !== dayKey` 时 `setPeriod(minute)` 整体重载（含昨收刷新），自动切到新交易日                             |
-| **防死循环**           | 分时模式下 forward/backward 直接回空且 `{ forward: false, backward: false }`（否则与 `setOffsetRightDistance(0)` 联动反复触发请求） |
+| 能力                   | 实现                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **init**               | 时间窗 `from = to − BAR_LIMIT(640) × span`（日周期另乘 `DAY_WINDOW_FACTOR` 1.6 自然日兑水，保证交易日根数足额）；分时激活时改拉 `/api/timeshare` 全量 |
+| **forward / backward** | 分别以 `to = timestamp − 1` / `from = timestamp + 1` 向更早加载，每次 640 根                                                                          |
+| **15s 轮询**           | `subscribeBar` 内 `setInterval(POLL_INTERVAL_MS = 15000)` 替代 WebSocket（A 股无免费浏览器 WS 行情）；普通周期轮询窗口取最近 20 根                    |
+| **更新去重**           | `emitIfChanged`：timestamp/close/volume 均未变化则跳过，避免无意义重绘                                                                                |
+| **订阅过期守卫**       | 订阅快照时分时状态 `pollTimeShare !== timeShareState.active` 即停止注入                                                                               |
+| **在途切走保护**       | 加载期间切换周期/标的则放弃注入旧响应                                                                                                                 |
+| **跨日重载**           | 分时轮询发现 `snapshot.date !== dayKey` 时 `setPeriod(minute)` 整体重载（含昨收刷新），自动切到新交易日                                               |
+| **防死循环**           | 分时模式下 forward/backward 直接回空且 `{ forward: false, backward: false }`（否则与 `setOffsetRightDistance(0)` 联动反复触发请求）                   |
 
 **轮询与跨日重载时序图：**
 

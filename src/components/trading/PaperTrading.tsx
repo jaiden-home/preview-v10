@@ -11,7 +11,7 @@ import { useChartTerminal } from '@/components/terminal/useChartTerminal'
 import { POLL_INTERVAL_MS } from '@/lib/chart/constants'
 import type { InfoSnapshot } from '@/lib/chart/terminal'
 import { fetchQuoteSnapshot } from '@/lib/chart/api'
-import type { QuoteSnapshot } from '@/lib/chart/types'
+import { parseSymbolCode, type QuoteSnapshot } from '@/lib/chart/types'
 import OrderPanel from './OrderPanel'
 import PositionsTable from './PositionsTable'
 import TradesTable from './TradesTable'
@@ -28,6 +28,7 @@ import {
 } from '@/lib/trading/account'
 import { applyTradeEvent } from '@/lib/trading/events'
 import { msg } from '@/lib/trading/messages'
+import { dailySignals } from '@/lib/trading/signal'
 import { round2, type TradeSide } from '@/lib/trading/rules'
 import TradeToast from './TradeToast'
 import { useNotice } from './useNotice'
@@ -73,11 +74,38 @@ export default function PaperTrading() {
     onInfoUpdate: setInfo
   })
 
+  // ?date= 深链定位目标（挂载时解析写入；数据就绪消费后置空，见下方 effect）
+  const scrollTargetRef = useRef<number | null>(null)
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAccount(loadAccount() ?? createInitialAccount())
-    setSelected(loadSelectedSymbol() ?? DEFAULT_TRADING_SYMBOL)
+    // ?symbol= 深链（与 /dashboard 同款 parseSymbolCode 口径）：优先于本地偏好，
+    // 非法代码回退 localStorage 偏好/默认标的；页内切标的不回写 URL（刷新回退）
+    const params = new URLSearchParams(window.location.search)
+    const deep = parseSymbolCode(params.get('symbol') ?? '')
+    setSelected(deep ?? loadSelectedSymbol() ?? DEFAULT_TRADING_SYMBOL)
+    // ?date=yyyy-mm-dd 深链定位（策略页成交/持仓跳转）：数据就绪后滚动到该日柱（一次性）
+    const date = params.get('date') ?? ''
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      const [y, m, d] = date.split('-').map(Number)
+      scrollTargetRef.current = new Date(y, m - 1, d).getTime()
+    }
   }, [])
+
+  // 深链定位：目标日柱进入已加载窗口即滚动过去（非交易日取其后首根柱；越界静默放弃）
+  useEffect(() => {
+    const target = scrollTargetRef.current
+    if (target == null || info.intraday || info.dataList.length === 0) {
+      return
+    }
+    const bar = info.dataList.find((b) => b.timestamp >= target)
+    if (bar != null) {
+      scrollTargetRef.current = null
+      chart.scrollToTimestamp(bar.timestamp)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅随数据列表判发；一次性消费后 ref 置空，chart 方法逐渲染重建不入依赖
+  }, [info.dataList])
 
   // refs 供轮询闭包读取最新值
   useEffect(() => {
@@ -93,6 +121,23 @@ export default function PaperTrading() {
       saveAccount(account)
     }
   }, [account])
+
+  // 策略买卖点徽记（复用 /simtrade 的 SIM_SIGNAL 指标通道，§3.13 机制共享）：
+  // 对当前标的已加载日 K **全历史**因果求值（startDate = 首根 bar，规则同 /simtrade），
+  // 整段 B/S 序列全量标注在日 K 柱上（B 红/S 蓝白字圆徽）；末柱收盘随 15s 轮询变化、
+  // 换标的/加载数据即重算刷新；非日周期/分时不注入（指标本身亦仅日周期绘制）
+  const lastBar = info.dataList.at(-1)
+  const signalBarsKey =
+    info.intraday || chart.periodKey !== '1d'
+      ? ''
+      : `${selectedCode}|${info.dataList.length}|${lastBar?.timestamp ?? 0}|${lastBar?.close ?? 0}`
+  useEffect(() => {
+    if (signalBarsKey === '' || info.dataList.length === 0) {
+      return
+    }
+    chart.setSimSignals(dailySignals(info.dataList, dayKeyOf(info.dataList[0].timestamp)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅随数据签名（标的|根数|末柱时间戳/收盘）重算；chart 方法逐渲染重建，入依赖会每帧重跑
+  }, [signalBarsKey])
 
   // 弹层展开时 Escape 收起
   useEffect(() => {

@@ -1,5 +1,5 @@
 import type { Chart, DataLoader, KLineData, Period } from 'klinecharts'
-import { BAR_LIMIT, POLL_INTERVAL_MS, TIMESPAN_MILLIS, cnPeriodKey } from './constants'
+import { BAR_LIMIT, DAY_WINDOW_FACTOR, POLL_INTERVAL_MS, TIMESPAN_MILLIS, cnPeriodKey } from './constants'
 import { timeShareState } from './timeshare'
 import { symbolCode, type SymbolRef, type TimeShareSnapshot } from './types'
 import { guessCnMarket, isCnIndex, isCnStarMarket } from './utils'
@@ -120,12 +120,14 @@ export const createDataLoader = (deps: DataLoaderDeps): DataLoader => {
         return
       }
       const spanMillis = period.span * TIMESPAN_MILLIS[period.type]
+      // 日线窗口按自然日兑水（DAY_WINDOW_FACTOR），保证滤出的交易日根数足额
+      const windowMillis = period.type === 'day' ? BAR_LIMIT * DAY_WINDOW_FACTOR * spanMillis : BAR_LIMIT * spanMillis
       let to = Date.now()
-      let from = to - BAR_LIMIT * spanMillis
+      let from = to - windowMillis
       // klinecharts v10 语义：forward = timestamp 取最旧 bar，加载更早历史；backward = timestamp 取最新 bar，加载更新数据
       if (type === 'forward' && timestamp != null) {
         to = timestamp - 1
-        from = to - BAR_LIMIT * spanMillis
+        from = to - windowMillis
       } else if (type === 'backward' && timestamp != null) {
         from = timestamp + 1
       }

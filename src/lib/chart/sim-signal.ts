@@ -2,8 +2,9 @@ import type { KLineData } from 'klinecharts'
 import type { TradeSignal } from '../trading/signal'
 import { CN_UP_COLOR } from './constants'
 
-// ==================== 极速模拟买卖点标记（模块级，图表控制器独占写） ====================
-// 信号点由 /simtrade 页按虚拟日推进求值后经 ChartTerminal.setSimSignals 注入（本地单一用户），
+// ==================== 买卖点徽记模块态（图表控制器独占写） ====================
+// 信号点由 ChartTerminal.setSimSignals 注入（本地单一用户）：/simtrade 页按虚拟日
+// 推进求值回放窗口信号、/trade 页对已加载日 K 全历史求值策略信号，其余页空态零绘制。
 // SIM_SIGNAL 指标（registers.ts）在日周期 K 线柱下方（买）/上方（卖）绘制 B/S 徽记。
 
 /** 徽记半径（CSS px） */

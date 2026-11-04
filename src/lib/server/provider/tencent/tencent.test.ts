@@ -281,7 +281,7 @@ describe('fetchKLines 缓存路由', () => {
     const b = await provider.fetchKLines(symbol, dayPeriod, ts('2026-09-15'), ts('2026-09-16'))
     // 核心语义：窗口不同也只回源一次（近端原始数据全员共享），裁剪在缓存外
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(String(fetchMock.mock.calls[0][0])).toContain('param=sh600519,day,,,640,qfq')
+    expect(String(fetchMock.mock.calls[0][0])).toContain('param=sh600519,day,,,800,qfq')
     expect(a.map((d) => d.close)).toEqual([14, 15])
     expect(b.map((d) => d.close)).toEqual([15, 16])
   })
@@ -383,9 +383,9 @@ describe('fetchKLines 缓存路由', () => {
     }
   })
 
-  it('超过 500 根时保留最新 500 根（BAR_LIMIT 截断）', async () => {
+  it('超过 640 根时保留最新 640 根（BAR_LIMIT 截断）', async () => {
     const base = ts('2024-01-01')
-    const rows = Array.from({ length: 600 }, (_, i) => {
+    const rows = Array.from({ length: 700 }, (_, i) => {
       const d = new Date(base + i * 86_400_000)
       const day = formatTencentDate(d.getTime())
       return dayRow(day, i)
@@ -393,12 +393,12 @@ describe('fetchKLines 缓存路由', () => {
     const fetchMock = vi.fn(async (_url: string) => fqDay(rows))
     vi.stubGlobal('fetch', fetchMock)
 
-    const bars = await provider.fetchKLines(symbol, dayPeriod, base, base + 600 * 86_400_000)
+    const bars = await provider.fetchKLines(symbol, dayPeriod, base, base + 700 * 86_400_000)
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(bars).toHaveLength(500)
-    // 丢最旧 100 根，保留第 100..599 根
-    expect(bars[0].close).toBe(100)
-    expect(bars[499].close).toBe(599)
+    expect(bars).toHaveLength(640)
+    // 丢最旧 60 根，保留第 60..699 根
+    expect(bars[0].close).toBe(60)
+    expect(bars[639].close).toBe(699)
   })
 
   it('from 恰好等于近端最旧走 raw 路径；早 1ms 则转历史查询', async () => {

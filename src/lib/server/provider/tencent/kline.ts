@@ -35,7 +35,9 @@ const fetchRawKLines = (cache: TTLCache<KLineData[]>, code: string, periodKey: s
       const url = `https://ifzq.gtimg.cn/appstock/app/kline/mkline?param=${code},${periodKey},,640`
       return parseKlineRows(code, periodKey, await fetchJson<Record<string, unknown>>(url))
     }
-    return fetchFqkline(code, periodKey, `/appstock/app/fqkline/get?param=${code},${periodKey},,,640,qfq`)
+    // raw 多拉至 800 根（> BAR_LIMIT 640）留余量：日线 ×1.6 自然日窗口可整段落在 raw 内，
+    // 不越界触发 hist 路径（保持共享 raw 缓存的多客户端合并回源）
+    return fetchFqkline(code, periodKey, `/appstock/app/fqkline/get?param=${code},${periodKey},,,800,qfq`)
   })
 
 /**

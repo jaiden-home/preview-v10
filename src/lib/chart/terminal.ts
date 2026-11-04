@@ -144,7 +144,7 @@ export class ChartTerminal {
     chart.createIndicator({ name: 'MA', paneId: 'candle_pane' }, true)
     // 亚像素影线补画：K 线模式常驻（分时进入时移除、退出时重建）
     chart.createIndicator({ name: 'MIN_SHADOW', paneId: 'candle_pane' }, true)
-    // 极速模拟买卖点徽记：常驻空态（信号点仅 /simtrade 经 setSimSignals 注入）
+    // 极速模拟买卖点徽记：常驻空态（/simtrade 与 /trade 的策略信号点经 setSimSignals 注入）
     chart.createIndicator({ name: 'SIM_SIGNAL', paneId: 'candle_pane' }, true)
     chart.createIndicator({ name: 'VOL' })
     chart.createIndicator({ name: 'MACD' })
@@ -179,6 +179,11 @@ export class ChartTerminal {
     this.chart?.resize()
   }
 
+  /** 滚动到指定时间戳的 K 线柱（/trade 深链定位；柱不在已加载窗口内时无效果） */
+  scrollToTimestamp(timestamp: number): void {
+    this.chart?.scrollToTimestamp(timestamp)
+  }
+
   // ==================== 标的与行情 ====================
 
   setSymbol(symbol: { market: string; ticker: string }): void {
@@ -197,8 +202,9 @@ export class ChartTerminal {
   // ==================== 极速模拟买卖点标记 ====================
 
   /**
-   * 注入/清除买卖点徽记（/simtrade 专用：信号点为客户端本地对单一用户的展示口径，
-   * 不入服务端账务）。随虚拟日推进补点——最后一枚即「当日」提示；null/空 = 清空。
+   * 注入/清除买卖点徽记（/simtrade 与 /trade 策略信号共用：徽记点为客户端本地
+   * 对单一用户的展示口径，不入服务端账务）。/simtrade 随虚拟日推进补点（最后一枚
+   * 即「当日」提示）；/trade 对已加载日 K 全历史求值整段序列；null/空 = 清空。
    * 点集判重后写入模块态并强制重绘（日推进本有增量重绘，此处兜底开局/换标的等时序）。
    */
   setSimSignals(points: SignalPoint[] | null): void {

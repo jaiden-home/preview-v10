@@ -1,8 +1,10 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useState } from 'react'
 import ThemeToggle from '@/components/terminal/ThemeToggle'
 import { useLocale } from '@/components/terminal/useLocale'
+import { guessCnMarket } from '@/lib/chart/utils'
 import { DEFAULT_B_POINT } from '@/lib/trading/signal'
 import {
   STRATEGY_CAPITAL,
@@ -14,7 +16,7 @@ import {
   type StrategySell
 } from '@/lib/strategy/types'
 
-/** 策略模拟（A‴ 方案）：页首规则卡（版本 + 参数解释）→ 决策 Hero → 资产（多版本净值对比）→ 透视 → 持仓 → 成交 → 流水 */
+/** 策略模拟（A‴ 方案）：页首规则卡（版本 + 参数解释）→ 决策 Hero → 持仓 → 资产（多版本净值对比）→ 透视 → 成交 → 流水 */
 
 const money = (x: number): string => (Number.isFinite(x) ? Math.round(x).toLocaleString('en-US') : '-')
 const pct = (x: number): string => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${x.toFixed(2)}%` : '-')
@@ -26,6 +28,10 @@ const pnlClass = (x: number): string => (x > 0 ? 'up' : x < 0 ? 'down' : '')
 
 const buyText = (b: StrategyBuy): string => `${b.name} ${b.pct.toFixed(1)}%`
 const sellText = (s: StrategySell): string => `${s.name} ${pct(s.pnlPct)}`
+
+/** 代码 → /trade 深链（库内为裸 6 位码，经 guessCnMarket 补市场前缀；锚定买入日柱） */
+const tradeHref = (code: string, buyDate: string): string =>
+  `/trade?symbol=${guessCnMarket(code)}${code}&date=${buyDate}`
 
 const FLOW_PREVIEW = 10
 
@@ -582,7 +588,60 @@ export default function StrategyCenter({
                 </div>
               </section>
 
-              {/* 卡 2 · 资产：主 KPI + 净值曲线并排 */}
+              {/* 卡 2 · 当前持仓（v2.123 起紧随决策流水，先看当下拿住什么再看资产/走查） */}
+              <section className="trade-card strategy-card" aria-label={t('当前持仓|Positions')}>
+                <div className="strategy-card-head">
+                  <span className="strategy-card-title">{t('当前持仓|Positions')}</span>
+                  <span className="stat-label num">{String(data.positions.length)}</span>
+                </div>
+                {data.positions.length > 0 ? (
+                  <div className="strategy-table-wrap">
+                    <table className="strategy-table">
+                      <thead>
+                        <tr>
+                          <th>{t('代码|Code')}</th>
+                          <th>{t('名称|Name')}</th>
+                          <th>{t('板块|Sector')}</th>
+                          <th className="num">{t('买入日|Buy date')}</th>
+                          <th className="num">{t('成本|Cost')}</th>
+                          <th className="num">{t('现价|Last')}</th>
+                          <th className="num">{t('浮动|Float')}</th>
+                          <th className="num">{t('市值|Value')}</th>
+                          <th className="num">{t('距止盈|To TP')}</th>
+                          <th className="num">{t('保本缓冲|Cushion')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.positions.map((p) => (
+                          <tr key={p.code}>
+                            <td className="num cell-code">
+                              {/* 代码 → /trade 深链（锚定买入日柱，见 /trade ?symbol=&date=） */}
+                              <Link className="cell-code-link" href={tradeHref(p.code, p.buyDate)}>
+                                {p.code}
+                              </Link>
+                            </td>
+                            <td>{p.name}</td>
+                            <td>{p.concept}</td>
+                            <td className="num">{p.buyDate}</td>
+                            <td className="num">{p.buyPrice.toFixed(2)}</td>
+                            <td className="num">{p.lastClose.toFixed(2)}</td>
+                            <td className={`num ${pnlClass(p.floatPct)}`}>{pct(p.floatPct)}</td>
+                            <td className="num">{money(p.value)}</td>
+                            <td className="num">{pct(p.toTp)}</td>
+                            <td className={`num ${pnlClass(p.toStop)}`}>{pct(p.toStop)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="strategy-empty-row">
+                    {t('空仓等待信号（有资金、无入选板块或候选）|In cash, waiting for a pick')}
+                  </p>
+                )}
+              </section>
+
+              {/* 卡 3 · 资产：主 KPI + 净值曲线并排 */}
               <section className="trade-card strategy-card strategy-asset" aria-label={t('资产概览|Asset overview')}>
                 <div className="strategy-tape">
                   <span className="strategy-tape-cell main">
@@ -750,7 +809,7 @@ export default function StrategyCenter({
                 </div>
               </section>
 
-              {/* 卡 3 · 走查透视（走到即停：入选后不再走查后续名次） */}
+              {/* 卡 4 · 走查透视（走到即停：入选后不再走查后续名次） */}
               <section className="trade-card strategy-card" aria-label={t('日榜走查透视|Day-rank walk-through')}>
                 <div className="strategy-card-head">
                   <span className="strategy-card-title">{t('日榜走查透视|Day-rank walk-through')}</span>
@@ -822,54 +881,6 @@ export default function StrategyCenter({
                 ) : null}
               </section>
 
-              {/* 卡 4 · 当前持仓 */}
-              <section className="trade-card strategy-card" aria-label={t('当前持仓|Positions')}>
-                <div className="strategy-card-head">
-                  <span className="strategy-card-title">{t('当前持仓|Positions')}</span>
-                  <span className="stat-label num">{String(data.positions.length)}</span>
-                </div>
-                {data.positions.length > 0 ? (
-                  <div className="strategy-table-wrap">
-                    <table className="strategy-table">
-                      <thead>
-                        <tr>
-                          <th>{t('代码|Code')}</th>
-                          <th>{t('名称|Name')}</th>
-                          <th>{t('板块|Sector')}</th>
-                          <th className="num">{t('买入日|Buy date')}</th>
-                          <th className="num">{t('成本|Cost')}</th>
-                          <th className="num">{t('现价|Last')}</th>
-                          <th className="num">{t('浮动|Float')}</th>
-                          <th className="num">{t('市值|Value')}</th>
-                          <th className="num">{t('距止盈|To TP')}</th>
-                          <th className="num">{t('保本缓冲|Cushion')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.positions.map((p) => (
-                          <tr key={p.code}>
-                            <td className="num cell-code">{p.code}</td>
-                            <td>{p.name}</td>
-                            <td>{p.concept}</td>
-                            <td className="num">{p.buyDate}</td>
-                            <td className="num">{p.buyPrice.toFixed(2)}</td>
-                            <td className="num">{p.lastClose.toFixed(2)}</td>
-                            <td className={`num ${pnlClass(p.floatPct)}`}>{pct(p.floatPct)}</td>
-                            <td className="num">{money(p.value)}</td>
-                            <td className="num">{pct(p.toTp)}</td>
-                            <td className={`num ${pnlClass(p.toStop)}`}>{pct(p.toStop)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="strategy-empty-row">
-                    {t('空仓等待信号（有资金、无入选板块或候选）|In cash, waiting for a pick')}
-                  </p>
-                )}
-              </section>
-
               {/* 卡 5 · 成交记录 */}
               <section className="trade-card strategy-card" aria-label={t('成交记录|Trades')}>
                 <div className="strategy-card-head">
@@ -900,7 +911,12 @@ export default function StrategyCenter({
                       <tbody>
                         {data.trades.map((tr) => (
                           <tr key={`${tr.code}-${tr.buyDate}`}>
-                            <td className="num cell-code">{tr.code}</td>
+                            <td className="num cell-code">
+                              {/* 代码 → /trade 深链（锚定该笔买入日柱） */}
+                              <Link className="cell-code-link" href={tradeHref(tr.code, tr.buyDate)}>
+                                {tr.code}
+                              </Link>
+                            </td>
                             <td>{tr.name}</td>
                             <td>{tr.concept}</td>
                             <td className="num">

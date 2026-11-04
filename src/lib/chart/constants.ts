@@ -1,7 +1,15 @@
 import type { DeepPartial, Period, Styles } from 'klinecharts'
 import type { SymbolSearchItem } from './types'
 
-export const BAR_LIMIT = 500
+/** K 线窗口根数上限（初始加载与向更早翻页的单次切片；与上游出口一致） */
+export const BAR_LIMIT = 640
+
+/**
+ * 日线窗口自然日兑水系数：A 股 ≈242 交易日/年，N 根日 K ≈ N × 365/242 自然日；
+ * ×1.6（> 1.508 留节假日余量）保证窗口滤出的交易日根数足额（640 根 ≈ 1024 自然日）。
+ * 仅 `day` 周期窗口使用（周/月柱与自然周/月对齐、分钟族窗口不变）。
+ */
+export const DAY_WINDOW_FACTOR = 1.6
 
 /** 行情轮询间隔（ms） */
 export const POLL_INTERVAL_MS = 15000

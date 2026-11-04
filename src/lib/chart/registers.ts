@@ -100,8 +100,8 @@ export const setupChartRegisters = async (locale: Locale): Promise<void> => {
 
   // 极速模拟买卖点徽记（挂主图）：对信号日 K 线柱低点下方（买 B）/高点上方（卖 S）
   // 绘制语义色圆形徽记（买 = --up 红实底、卖 = --tb-active 蓝实底、白字 --on-solid）。
-  // 信号点经 ChartTerminal.setSimSignals 写入模块态（仅 /simtrade 注入，其余页空态零绘制）；
-  // 仅日周期渲染（周/月聚合柱时间戳与信号日不对应，避免错位）；
+  // 信号点经 ChartTerminal.setSimSignals 写入模块态（/simtrade 回放窗口与 /trade 全历史
+  // 的策略信号注入，其余页空态零绘制）；仅日周期渲染（周/月聚合柱时间戳与信号日不对应，避免错位）；
   // 不出图例不出 tooltip（与 MIN_SHADOW 同范式）
   registerIndicator<Record<string, never>>({
     name: 'SIM_SIGNAL',
