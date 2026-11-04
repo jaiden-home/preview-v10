@@ -36,7 +36,7 @@ import { useNotice } from './useNotice'
 const DEFAULT_TRADING_SYMBOL = { market: 'sh', ticker: '600519' }
 
 /**
- * 模拟交易页：本地虚拟账户（localStorage 持久化）+ BFF 行情 3s 轮询。
+ * 模拟交易页：本地虚拟账户（localStorage 持久化）+ BFF 行情 15s 轮询。
  * A 股语义：整手买入、T+1 卖出、涨跌停校验、佣金/印花税/过户费。
  * 行情图表复用 ChartTerminal（分时/多周期 K 线 + 指标），与交易标的双向同步；
  * 图表生命周期与控件状态由 useChartTerminal 统一封装。

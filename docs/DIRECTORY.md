@@ -40,7 +40,7 @@ Next.js App Router 的应用根目录，包含全部页面路由与 BFF 接口�
   - `admin/concepts/`：概念体系管理（`GET` 概念全景，可重复 `?concept=` 附各展开概念成分表（只读，`__unassigned__` = 未分类虚拟键；多开面板各自独立）；`POST` 七写动作 create/update/delete/rename-category/reorder/move/set-member，zod 校验，短生命周期可写连接事务完成，写后使看板缓存失效；大类顺序仅页面本地 localStorage，不走接口）。
   - `healthz/`：健康检查（`{ status, uptime, timestamp }`，供 Docker HEALTHCHECK 与探活使用）。
 - `dashboard/`：行情看板页（原首页终端整体迁移，默认上证指数，服务端直出首屏行情与日 K；支持 `?symbol=` 深链，非法代码回退默认）。
-- `market/`：行情中心页（指数概览 + 官方板块榜 + 自选收藏，SSR 直供默认视图 + 客户端 3s 轮询）。
+- `market/`：行情中心页（指数概览 + 官方板块榜 + 自选收藏，SSR 直供默认视图 + 客户端 15s 轮询）。
 - `screener/`：选股中心页（SSR 初载领涨看板，market.db 只读快照）。
 - `trade/`：模拟交易页（客户端虚拟账户 + BFF 行情轮询）。
 - `simtrade/`：极速模拟页（历史回放 + 虚拟时钟，账务由 `/api/sim/*` BFF 权威结算）。
@@ -53,7 +53,7 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
 
 - `home/HomeLanding.tsx`：首页入口页（行情中心 / 选股中心 / 行情看板 / 模拟交易 / 极速模拟 / 模拟设置六张入口卡片，独立主题切换）。
 
-- `market/MarketCenter.tsx`：行情中心主组件（指数概览 + 板块榜单 + 自选收藏；搜索下拉、星标、深链看板、3s 轮询内聚于此）。
+- `market/MarketCenter.tsx`：行情中心主组件（指数概览 + 板块榜单 + 自选收藏；搜索下拉、星标、深链看板、15s 轮询内聚于此）。
 - `market/StarButton.tsx`：自选星标按钮（行情中心 / 领涨看板共用）。
 
 - `screener/ScreenCenter.tsx`：选股中心壳（数据截至徽标 + 刷新 + 主题开关）；`LeaderBoard.tsx` 领涨看板（总览卡 + 概念热力 + chips 联动）；`ConceptTreemap.tsx` 热力图封装（treemap-heatmap 库，四周期/放大/多选）；`LeaderTable.tsx` 领涨股表（18 列排序/筛选/搜索/口径说明）。
@@ -79,7 +79,7 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
 
 - `chart/`：与环境无关的图表域逻辑（可在 Node 与浏览器复用，纯函数为主）。
   - `terminal.ts`：`ChartTerminal`，klinecharts 命令式控制器，仅客户端实例化。
-  - `data-loader.ts`：`DataLoader` 数据加载器（init/forward/backward + 3 秒轮询 + 跨日重载）。
+  - `data-loader.ts`：`DataLoader` 数据加载器（init/forward/backward + 15 秒轮询 + 跨日重载）。
   - `registers.ts`：自定义指标 / 坐标轴注册（TIME、VOL、MA 覆盖、换手率、振幅、百分比轴）。
   - `timeshare.ts`：分时状态机纯函数（点位解析、均价口径、昨收对称区间）。
   - `utils.ts`：时间解析、K 线解析与坏行过滤、周期聚合、市场推断。

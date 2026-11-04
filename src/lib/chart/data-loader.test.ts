@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Chart, KLineData } from 'klinecharts'
 import { createDataLoader } from './data-loader'
+import { POLL_INTERVAL_MS } from './constants'
 import { timeShareState } from './timeshare'
 
 const defaultSymbol = { ticker: '600519', pricePrecision: 2, volumePrecision: 0, market: 'sh' }
@@ -240,12 +241,12 @@ describe('数据加载器（BFF 版）', () => {
       // 轮询发射后同步最新价标线颜色
       expect(deps.syncTimeShareLastPriceMark).toHaveBeenCalledWith(1283.89)
       // 同数据第二次轮询不再发射
-      await vi.advanceTimersByTimeAsync(3000)
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
       expect(callback).toHaveBeenCalledTimes(1)
       expect(deps.syncTimeShareLastPriceMark).toHaveBeenCalledTimes(1)
       // 跨交易日：dayKey 变化触发 setPeriod 整体重载
       timeShareState.dayKey = '20260911'
-      await vi.advanceTimersByTimeAsync(3000)
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
       expect(deps.chart.setPeriod).toHaveBeenCalledWith({ span: 1, type: 'minute' })
       loader.unsubscribeBar!({ symbol: defaultSymbol, period: { span: 1, type: 'minute' } })
     } finally {

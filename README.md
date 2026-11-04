@@ -87,7 +87,7 @@ docker run -p 3000:3000 klinecharts-preview
 │   ├── lib/
 │   │   ├── chart/              # 与环境无关的图表域逻辑
 │   │   │   ├── terminal.ts     # ChartTerminal：klinecharts 命令式控制器（仅客户端实例化）
-│   │   │   ├── data-loader.ts  # DataLoader（BFF 版：init/forward/backward + 3s 轮询）
+│   │   │   ├── data-loader.ts  # DataLoader（BFF 版：init/forward/backward + 15s 轮询）
 │   │   │   ├── registers.ts    # 自定义指标/坐标轴注册（TIME、VOL、MA 覆盖、换手率、振幅、百分比轴）
 │   │   │   ├── timeshare.ts    # 分时状态机纯函数（解析/均价/对称区间）
 │   │   │   ├── utils.ts        # 时间解析 / K 线解析 / 聚合 / 市场推断
@@ -124,7 +124,7 @@ docker run -p 3000:3000 klinecharts-preview
 - **常用标的一键切换**：上证指数、深证成指、创业板指、沪深 300、科创 50、中证 500
 - **周期齐全**：分时、1/5/15/30 分钟、1/4 小时、日、周、月；腾讯不直接提供的周期（如 4 小时）由 60 分钟线服务端聚合
 - **历史加载**：向左滚动按需加载更早数据，每次 500 根；日/周/月线为前复权
-- **实时更新**：3 秒轮询（BFF 侧同 TTL 缓存，多客户端同频只打一次上游）；分时模式下跨交易日自动整体重载
+- **实时更新**：15 秒轮询（BFF 侧同 TTL 缓存，多客户端同频只打一次上游）；分时模式下跨交易日自动整体重载
 - **时区**：图表固定 `Asia/Shanghai` 时区
 
 ### 分时图

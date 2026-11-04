@@ -3,8 +3,8 @@ import type { SymbolSearchItem } from './types'
 
 export const BAR_LIMIT = 500
 
-/** 行情轮询间隔（ms），与原 SPA 保持一致 */
-export const POLL_INTERVAL_MS = 3000
+/** 行情轮询间隔（ms） */
+export const POLL_INTERVAL_MS = 15000
 
 export const TIMESPAN_MILLIS: Record<Period['type'], number> = {
   second: 1000,

@@ -50,7 +50,7 @@ const refOf = (symbol: { ticker: string; market?: unknown }): SymbolRef => ({
 
 /**
  * BFF 版 DataLoader：K 线 / 分时均经由服务端聚合接口（缓存 + 限流在服务端）。
- * 语义与原浏览器直连版一致：init 全量、forward 历史回看、backward 增量、subscribeBar 3 秒轮询。
+ * 语义与原浏览器直连版一致：init 全量、forward 历史回看、backward 增量、subscribeBar 15 秒轮询。
  */
 export const createDataLoader = (deps: DataLoaderDeps): DataLoader => {
   const { chart } = deps
@@ -143,7 +143,7 @@ export const createDataLoader = (deps: DataLoaderDeps): DataLoader => {
       }
     },
     subscribeBar: ({ symbol, period, callback }) => {
-      // A股无免费浏览器 WebSocket 行情，经 BFF 3 秒轮询刷新最新一根 bar
+      // A股无免费浏览器 WebSocket 行情，经 BFF 15 秒轮询刷新最新一根 bar
       stopCnPolling()
       // 快照订阅时的分时状态：切换分时/周期后，旧订阅在途的轮询结果不再
       // 注入，避免把分时 bar 追加到过渡期的旧图或新周期图表上

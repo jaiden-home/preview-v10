@@ -62,7 +62,7 @@ flowchart TB
     end
 
     HTML --> HYD
-    HYD -->|fetch 3s 轮询| MW
+    HYD -->|fetch 15s 轮询| MW
     MW --> BFF
     PAGE --> SRV
     SRV --> QT
@@ -116,7 +116,7 @@ flowchart TD
     end
     subgraph L3["图表域层 lib/chart/（环境无关）"]
         CT["ChartTerminal 命令式控制器"]
-        DL["DataLoader<br/>init/forward/backward + 3s 轮询"]
+        DL["DataLoader<br/>init/forward/backward + 15s 轮询"]
         REG["registers 自定义指标与坐标轴"]
         PURE["timeshare · utils · info-cells · params<br/>纯函数，SSR 与客户端同源复用"]
     end
@@ -187,20 +187,20 @@ flowchart TD
 
 ### 4.4 图表域层（`lib/chart/`，环境无关 + 客户端图表控制器）
 
-| 模块                | 职责                                                                                                        |
-| ------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `terminal.ts`       | **`ChartTerminal` 类**：封装 klinecharts 全部命令式交互（详见 5.2）                                         |
-| `data-loader.ts`    | **`createDataLoader`**：klinecharts DataLoader 协议的 BFF 实现（init/forward/backward + 3s 轮询，详见 5.3） |
-| `registers.ts`      | `setupChartRegisters(locale)`：动态 import klinecharts 后注册自定义坐标轴与指标（详见 5.4）                 |
-| `timeshare.ts`      | 分时状态机纯函数：点解析/差分、均价口径、对称区间、百分比换算、X 轴锚点；模块级 `timeShareState` 单例       |
-| `utils.ts`          | 时间解析（3 种格式）、K 线解析与坏行过滤、毫秒桶聚合（4h 周期）、市场推断、昨收提取                         |
-| `info-cells.ts`     | 信息表格 16 格单元格构建（SSR 直出与客户端联动同源）                                                        |
-| `params.ts`         | 指标参数弹窗辅助（标签/钳制/取整）                                                                          |
-| `constants.ts`      | 周期表、指标清单、绘图工具、A 股配色、分时常量等                                                            |
-| `api.ts`            | 客户端 BFF 请求封装（失败静默返回 null，由调用方兜底）                                                      |
-| `types.ts`          | `SymbolRef`、`QuoteSnapshot`、`FundamentalData`、`SYMBOL_PATTERN` 等类型与校验                              |
-| `../fundamental.ts` | 基本面展示回溯（悬停 K 线按价格比例近似）+ 信息表格渲染数据                                                 |
-| `../i18n.ts`        | 极简双语：`中文\|English` 键 + `#en-US` hash 读取（兼容原 SPA）                                             |
+| 模块                | 职责                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `terminal.ts`       | **`ChartTerminal` 类**：封装 klinecharts 全部命令式交互（详见 5.2）                                          |
+| `data-loader.ts`    | **`createDataLoader`**：klinecharts DataLoader 协议的 BFF 实现（init/forward/backward + 15s 轮询，详见 5.3） |
+| `registers.ts`      | `setupChartRegisters(locale)`：动态 import klinecharts 后注册自定义坐标轴与指标（详见 5.4）                  |
+| `timeshare.ts`      | 分时状态机纯函数：点解析/差分、均价口径、对称区间、百分比换算、X 轴锚点；模块级 `timeShareState` 单例        |
+| `utils.ts`          | 时间解析（3 种格式）、K 线解析与坏行过滤、毫秒桶聚合（4h 周期）、市场推断、昨收提取                          |
+| `info-cells.ts`     | 信息表格 16 格单元格构建（SSR 直出与客户端联动同源）                                                         |
+| `params.ts`         | 指标参数弹窗辅助（标签/钳制/取整）                                                                           |
+| `constants.ts`      | 周期表、指标清单、绘图工具、A 股配色、分时常量等                                                             |
+| `api.ts`            | 客户端 BFF 请求封装（失败静默返回 null，由调用方兜底）                                                       |
+| `types.ts`          | `SymbolRef`、`QuoteSnapshot`、`FundamentalData`、`SYMBOL_PATTERN` 等类型与校验                               |
+| `../fundamental.ts` | 基本面展示回溯（悬停 K 线按价格比例近似）+ 信息表格渲染数据                                                  |
+| `../i18n.ts`        | 极简双语：`中文\|English` 键 + `#en-US` hash 读取（兼容原 SPA）                                              |
 
 ### 4.5 组件层（`components/terminal/`）
 
@@ -226,7 +226,7 @@ flowchart TD
 
 ### 4.6 模拟交易层（`components/trading/` + `lib/trading/`）
 
-`/trade` 页（`PaperTrading`）为纯客户端虚拟账户：localStorage 持久化、BFF 行情 3s 轮询（当前标的 + 持仓标的，与行情终端同频）、跨交易日自动滚动当日盈亏基准并解冻 T+1 持仓；行情图表复用行情页组件（`useChartTerminal` + 精简周期组），与交易标的双向同步。
+`/trade` 页（`PaperTrading`）为纯客户端虚拟账户：localStorage 持久化、BFF 行情 15s 轮询（当前标的 + 持仓标的，与行情终端同频）、跨交易日自动滚动当日盈亏基准并解冻 T+1 持仓；行情图表复用行情页组件（`useChartTerminal` + 精简周期组），与交易标的双向同步。
 
 | 模块                                     | 职责                                                                                                                                              |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -279,7 +279,7 @@ sequenceDiagram
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | **init**               | 时间窗 `from = to − BAR_LIMIT(500) × span`；分时激活时改拉 `/api/timeshare` 全量                                                    |
 | **forward / backward** | 分别以 `to = timestamp − 1` / `from = timestamp + 1` 向更早加载，每次 500 根                                                        |
-| **3s 轮询**            | `subscribeBar` 内 `setInterval(POLL_INTERVAL_MS = 3000)` 替代 WebSocket（A 股无免费浏览器 WS 行情）；普通周期轮询窗口取最近 20 根   |
+| **15s 轮询**           | `subscribeBar` 内 `setInterval(POLL_INTERVAL_MS = 15000)` 替代 WebSocket（A 股无免费浏览器 WS 行情）；普通周期轮询窗口取最近 20 根  |
 | **更新去重**           | `emitIfChanged`：timestamp/close/volume 均未变化则跳过，避免无意义重绘                                                              |
 | **订阅过期守卫**       | 订阅快照时分时状态 `pollTimeShare !== timeShareState.active` 即停止注入                                                             |
 | **在途切走保护**       | 加载期间切换周期/标的则放弃注入旧响应                                                                                               |
@@ -296,8 +296,8 @@ sequenceDiagram
     participant B as BFF /api/timeshare
     participant U as 腾讯上游
 
-    Note over D: setInterval(POLL_INTERVAL_MS = 3000)
-    loop 每 3 秒
+    Note over D: setInterval(POLL_INTERVAL_MS = 15000)
+    loop 每 15 秒
         D->>B: GET /api/timeshare?symbol=sh600519
         B->>U: fetchCnTimeShare（命中 TTLCache 则直返）
         U-->>B: 当日分钟点 + 昨收
@@ -321,7 +321,7 @@ flowchart LR
     START((开始)) --> K["K线模式"]
     K -->|"applyPeriodKey time：仅置 active 并 setPeriod minute"| A["激活中<br/>加载期间旧图原样保留"]
     A -->|"数据就绪后与注入同帧<br/>applyTimeShareTransforms"| T["分时形态"]
-    T -->|"3s 轮询 emitIfChanged 去重<br/>跨日 setPeriod 整体重载"| T
+    T -->|"15s 轮询 emitIfChanged 去重<br/>跨日 setPeriod 整体重载"| T
     T -->|"deactivateTimeShare<br/>逆向恢复全部变换"| K
 ```
 
@@ -353,7 +353,7 @@ flowchart LR
 **`TTLCache<T>`（进程内）**：
 
 - LRU：get 命中后 delete+set 重插刷新热度；set 超 `maxEntries`（2000）淘汰最旧键。
-- **在途请求去重** `getOrLoad`：同 key 并发请求共享同一 pending Promise——多客户端 3s 同频轮询**只打一次上游**，这是轮询架构成立的关键。
+- **在途请求去重** `getOrLoad`：同 key 并发请求共享同一 pending Promise——多客户端 15s 同频轮询**只打一次上游**，这是轮询架构成立的关键。
 - `sweep()`：条目数达 `maxEntries × 2` 时全量清理过期项，防长期运行内存增长。
 
 **在途请求去重时序图**（多客户端同频轮询只打一次上游）：
@@ -361,8 +361,8 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    participant A as 客户端 A（3s 轮询）
-    participant Bx as 客户端 B（3s 轮询）
+    participant A as 客户端 A（15s 轮询）
+    participant Bx as 客户端 B（15s 轮询）
     participant R as BFF Route Handler
     participant TC as TTLCache
     participant U as 腾讯上游
@@ -382,7 +382,7 @@ sequenceDiagram
 
 **`SlidingWindowRateLimiter`（精确滑动窗口）**：`hits: Map<key, number[]>` 存时间戳，`check` 过滤 `now − 60s` 窗口内命中数与阈值（默认 240/分钟/IP）比较；`maxKeys = 10000` 防键泄漏。client key：`x-forwarded-for` 首段 → `x-real-ip` → `'unknown'`。
 
-**缓存 TTL 与轮询对齐**：quote/timeshare 2s（适配 3s 轮询）、kline 近端 3s / 历史窗口 10min（raw/hist 分层，历史不可变）、search 5min，均可经环境变量调整。
+**缓存 TTL 与轮询匹配**：quote/timeshare 2s（低于 15s 轮询间隔，短窗并发去重）、kline 近端 3s / 历史窗口 10min（raw/hist 分层，历史不可变）、search 5min，均可经环境变量调整。
 
 ### 5.8 上游适配（`provider/tencent/`）
 
@@ -556,8 +556,8 @@ quality（format:check → lint → lint:css → typecheck → vitest）
 | `LOG_LEVEL`                                     | `info`    | pino 级别                                                  |
 | `DATA_PROVIDER`                                 | `tencent` | 行情数据源（provider/registry 登记项）                     |
 | `UPSTREAM_TIMEOUT_MS`                           | `5000`    | 上游超时（≤ 30000）                                        |
-| `CACHE_QUOTE_TTL_MS` / `CACHE_TIMESHARE_TTL_MS` | `2000`    | 与 3s 轮询对齐                                             |
-| `CACHE_KLINE_TTL_MS`                            | `3000`    | K 线近端缓存（与轮询对齐，回源频率与用户数无关）           |
+| `CACHE_QUOTE_TTL_MS` / `CACHE_TIMESHARE_TTL_MS` | `2000`    | 低于 15s 轮询间隔（短窗并发去重）                          |
+| `CACHE_KLINE_TTL_MS`                            | `3000`    | K 线近端缓存（低于轮询间隔，回源频率与用户数无关）         |
 | `CACHE_KLINE_HIST_TTL_MS`                       | `600000`  | K 线历史窗口缓存（历史不可变；有界防除权后前复权全量重算） |
 | `CACHE_SEARCH_TTL_MS`                           | `300000`  | 搜索联想缓存                                               |
 | `RATE_LIMIT_PER_MINUTE`                         | `240`     | 每 IP 每分钟上限（≥ 10）                                   |
