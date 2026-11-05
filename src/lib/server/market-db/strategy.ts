@@ -72,7 +72,7 @@ export const STRATEGY_VERSIONS: StrategyVersionDef[] = [
     //   Q2 +77.61%/75.0%；H2 +22.16%/62.5%（H2 亦全面压 v2 的 +4.51%/38.5%）。
     //   扫描反面教训：MA90 不可再叠涨幅带上移（pctHi≥4.5 崩至 +44~55%）或止盈放宽（tp≥8% 崩至负收益）
     id: 'v3',
-    label: '收益率优先版：B点MA90 · 单只持仓（其余同 v2，当前执行）',
+    label: '收益率优先版：B点MA90 · 单只持仓',
     start: '2026-11-02',
     params: {
       walkN: 15,
