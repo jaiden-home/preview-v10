@@ -23,7 +23,8 @@ export type { StrategyBundle, StrategyData, StrategyVersionDef } from '../../str
 // 买入：概念热力日榜前 walkN 名逐个校验「周榜排名 weeks 周连升 + 板块内有候选」，
 //       第一个双通过板块入选；候选 = 当日出 B 点（lib/trading/signal 的 dailySignals，
 //       B/S 成对口径）且当日涨幅在 (pctLo, pctHi)；超 maxPick 只按均线比 MA30÷MA60 降序取前 N，资金均分。
-// 卖出：收盘 < 买入价（保本止损）或收盘 ≥ 买入价×(1+takeProfit)（止盈），当日收盘价成交。
+// 卖出：收盘 < 买入价（保本止损）或收盘 ≥ 买入价×(1+takeProfit)（止盈），当日收盘价成交；
+//       sellOnSignal 版本另设 S 点兜底离场（止盈/保本未触发而 S 点到来）。
 // v1 引擎口径与回测定型版一致（/tmp/bt 参数扫描结论：20/3 周/3~5%/前 3；止盈 2026-11-03 定版 12%）。
 
 /* —— 策略版本注册表（改条件 = 在此追加新版本，勿改历史版本） —— */
@@ -49,30 +50,15 @@ export const STRATEGY_VERSIONS: StrategyVersionDef[] = [
     params: BASE_PARAMS
   },
   {
-    // 攻守均衡版（2026-11-03 定版，v1×v2 参数混合十轮扫描取稳健内点：选股承防守口径，止盈/缓冲取两版中值，持仓上限收敛至前 2）：
-    //   全窗口 03-24~11-02 +96.88%/回撤 17.0%/胜率 54%（v1 同窗 +1.64%）；
-    //   Q2 窗口 +110.64%/回撤 15.2%/胜率 77%；H2 窗口 +4.51%（让渡 v1 +62.84%——趋势市进攻性仍是 v1 强项）
+    // S 点离场版（2026-11-08 定版并改号 v2；同日按决策删除 攻守均衡版（原 v2，全窗口 03-24~11-02 +96.88%）/
+    //   收益率优先版（原 v3，全窗口 03-24~11-03 +116.97%，无 S 点同窗 03-24~11-06 +123.36%）——
+    //   本版口径 = 收益率优先版参数 + 卖出增设 S 点兜底：止盈/保本未触发而 S 点（慢阴跌确认信号）
+    //   到来时当日收盘离场。定位 = 兜底不与止盈竞争（同日多因按 保本 > 止盈 > S 点 标注）。
+    //   全窗口 03-24~11-06：+120.06%/16 笔（含 S 点 1 笔：重庆银行 05-21→06-03 +4.71%）
+    //   ——S 点偶先于止盈兑现让渡收益（vs 收益率优先版同窗 +123.36%）。
+    // 扫描反面教训（承自收益率优先版）：MA90 不可再叠涨幅带上移（pctHi≥4.5 崩至 +44~55%）或止盈放宽（tp≥8% 崩至负收益）
     id: 'v2',
-    label: '攻守均衡版：B点4日·平高 · 涨幅2.5~4% · 走查前15 · 止盈6%/缓冲3% · 前2只',
-    start: '2026-11-02',
-    params: {
-      walkN: 15,
-      weeks: 3,
-      pctLo: 2.5,
-      pctHi: 4,
-      takeProfit: 0.06,
-      stopBuffer: 0.03,
-      maxPick: 2,
-      bPoint: { ...DEFAULT_B_POINT, runDays: 4, highTol: 1 }
-    }
-  },
-  {
-    // 收益率优先版（2026-11-03 定版，v2 基础上仅动两参数：B点均线门槛 MA30→MA90、持仓上限 前2→前1）：
-    //   全窗口 03-24~11-03 +116.97%/胜率 68.8%（11/16）/回撤 13.37%——收益/胜率/回撤三轴全面优于 v2；
-    //   Q2 +77.61%/75.0%；H2 +22.16%/62.5%（H2 亦全面压 v2 的 +4.51%/38.5%）。
-    //   扫描反面教训：MA90 不可再叠涨幅带上移（pctHi≥4.5 崩至 +44~55%）或止盈放宽（tp≥8% 崩至负收益）
-    id: 'v3',
-    label: '收益率优先版：B点MA90 · 单只持仓',
+    label: 'S点离场版：B点MA90 · 单只持仓 · S点兜底离场',
     start: '2026-11-02',
     params: {
       walkN: 15,
@@ -82,11 +68,12 @@ export const STRATEGY_VERSIONS: StrategyVersionDef[] = [
       takeProfit: 0.06,
       stopBuffer: 0.03,
       maxPick: 1,
-      bPoint: { ...DEFAULT_B_POINT, runDays: 4, highTol: 1, maDays: 90 }
+      bPoint: { ...DEFAULT_B_POINT, runDays: 4, highTol: 1, maDays: 90 },
+      sellOnSignal: true
     }
   }
   // 以后更改条件在此追加，例如：
-  // { id: 'v4', label: '走查深度 15→30 + B 点窗口 4→5 日', start: '2026-11-02',
+  // { id: 'v3', label: '走查深度 15→30 + B 点窗口 4→5 日', start: '2026-11-02',
   //   params: { …BASE_PARAMS, walkN: 30, bPoint: { …DEFAULT_B_POINT, runDays: 5 } } }
 ]
 export const ACTIVE_VERSION: StrategyVersionDef = STRATEGY_VERSIONS[STRATEGY_VERSIONS.length - 1] as StrategyVersionDef
@@ -116,6 +103,8 @@ interface CodeMeta {
   closeAt: Map<string, number>
   /** 起始日（含）之后的 B 点日期集合 */
   buys: Set<string>
+  /** 起始日（含）之后的 S 点日期集合（sellOnSignal 版本的离场兜底） */
+  sells: Set<string>
 }
 
 const shiftDate = (d: string, days: number): string => {
@@ -226,7 +215,8 @@ export const loadStrategy = (
       pct: new Map(),
       maRatio: new Map(),
       closeAt: new Map(),
-      buys: new Set()
+      buys: new Set(),
+      sells: new Set()
     }
     let sum30 = 0
     let sum60 = 0
@@ -253,12 +243,15 @@ export const loadStrategy = (
       }
     }
     for (const p of dailySignals(bars, start, P.bPoint)) {
-      if (p.signal !== 'buy') {
+      const date = rs.find((r) => tsOf(r.trade_date) === p.timestamp)?.trade_date
+      if (date == null) {
         continue
       }
-      const date = rs.find((r) => tsOf(r.trade_date) === p.timestamp)?.trade_date
-      if (date != null) {
+      if (p.signal === 'buy') {
         meta.buys.add(date)
+      } else if (P.sellOnSignal) {
+        // S 点日期仅 sellOnSignal 版本收集（B/S 成对交替：持仓期首遇 S = 入场 B 的配对信号）
+        meta.sells.add(date)
       }
     }
     metaOf.set(code, meta)
@@ -380,13 +373,16 @@ export const loadStrategy = (
         continue // 停牌：继续持有
       }
       p.lastClose = close
-      // 卖出（版本参数）：保本止损线 = 买入价×(1−stopBuffer)（v1 无缓冲）；止盈线 = 买入价×(1+takeProfit)
+      // 卖出（版本参数）：保本止损线 = 买入价×(1−stopBuffer)（v1 无缓冲）；止盈线 = 买入价×(1+takeProfit)；
+      // sellOnSignal 版本另设 S 点兜底——两线未触发而当日为该股 S 点（慢阴跌确认）时离场，同日多因保本 > 止盈 > S 点
       const reason: StrategySell['reason'] | null =
         close < p.buyPrice * (1 - P.stopBuffer)
           ? 'breakeven'
           : close >= p.buyPrice * (1 + P.takeProfit)
             ? 'takeprofit'
-            : null
+            : P.sellOnSignal && meta?.sells.has(D)
+              ? 'signal'
+              : null
       if (reason == null) {
         continue
       }

@@ -20,7 +20,7 @@ const anchorDef: StrategyVersionDef = {
 describe.skipIf(!existsSync(resolve(process.cwd(), 'dbdata/market.db')))('loadStrategy 真库冒烟', () => {
   it(
     '回放 A‴ 策略并命中已知历史成交',
-    { timeout: 120_000 }, // 冷算含全市场 dailySignals，约 5~15s/次（本用例含 4 次回放：锚定 + 区间×2 + 倒置空区间）
+    { timeout: 120_000 }, // 冷算含全市场 dailySignals，约 5~15s/次（本用例含 5 次回放：锚定 + v2 全窗口 + 区间×2 + 倒置空区间）
     () => {
       const t0 = Date.now()
       const data = loadStrategy(getMarketDb(), anchorDef)
@@ -77,9 +77,9 @@ describe.skipIf(!existsSync(resolve(process.cwd(), 'dbdata/market.db')))('loadSt
         expect(pickedRow.rising).toBe(true)
       }
 
-      // 版本注册表：v1 进攻版 + v2 攻守均衡版 + v3 收益率优先版（当前执行；追加 v4 时本断言须一并更新）
-      expect(STRATEGY_VERSIONS.map((v) => v.id)).toEqual(['v1', 'v2', 'v3'])
-      expect(ACTIVE_VERSION.id).toBe('v3')
+      // 版本注册表：v1 止盈12% + v2 S点离场版（当前执行，由 v4 删版改号；追加 v3 时本断言须一并更新）
+      expect(STRATEGY_VERSIONS.map((v) => v.id)).toEqual(['v1', 'v2'])
+      expect(ACTIVE_VERSION.id).toBe('v2')
       expect(ACTIVE_VERSION.start).toBe('2026-11-02')
       expect(ACTIVE_VERSION.params).toMatchObject({
         walkN: 15,
@@ -88,15 +88,30 @@ describe.skipIf(!existsSync(resolve(process.cwd(), 'dbdata/market.db')))('loadSt
         pctHi: 4,
         takeProfit: 0.06,
         stopBuffer: 0.03,
-        maxPick: 1
+        maxPick: 1,
+        sellOnSignal: true
       })
-      // v3 的 B 点与 v1 差异：窗口 3→4 日、高点容差 0.999→1（平高亦算）、均线门槛 MA30→MA90
+      // v2 的 B 点与 v1 差异：窗口 3→4 日、高点容差 0.999→1（平高亦算）、均线门槛 MA30→MA90
       expect(ACTIVE_VERSION.params.bPoint).toMatchObject({
         ...STRATEGY_VERSIONS[0]!.params.bPoint,
         runDays: 4,
         highTol: 1,
         maDays: 90
       })
+      // S 点离场仅 v2 显式开启；v1 不设该键（缺省关，回放口径不变）
+      expect('sellOnSignal' in STRATEGY_VERSIONS[0]!.params).toBe(false)
+      expect(ACTIVE_VERSION.params.sellOnSignal).toBe(true)
+
+      // S 点兜底离场（v2）：全窗口 03-24 起回放——重庆银行 05-21 买入后 06-03 被 S 点离场（历史不可变锚点）；
+      // v1 锚定回放（sellOnSignal 缺省关）离场原因仅 breakeven/takeprofit，旧版本回放不受新参数影响
+      expect(d.trades.every((x) => x.reason === 'breakeven' || x.reason === 'takeprofit')).toBe(true)
+      const v2Full = loadStrategy(getMarketDb(), { ...ACTIVE_VERSION, start: '2026-03-24' })
+      expect(v2Full).not.toBeNull()
+      const cqBank = v2Full!.trades.find((x) => x.code === '601963' && x.buyDate === '2026-05-21')
+      expect(cqBank).toBeDefined()
+      expect(cqBank?.reason).toBe('signal')
+      expect(cqBank?.sellDate).toBe('2026-06-03')
+      expect(cqBank?.pnlPct).toBeGreaterThan(4)
 
       // 股票池 = 全部启用股（停牌不参与）：全程任意买入 ∈ 启用股，且买入日必有该股 K 线、成交价 = 当日收盘
       const db = getMarketDb()

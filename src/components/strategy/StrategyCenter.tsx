@@ -22,8 +22,8 @@ const money = (x: number): string => (Number.isFinite(x) ? Math.round(x).toLocal
 const pct = (x: number): string => (Number.isFinite(x) ? `${x >= 0 ? '+' : ''}${x.toFixed(2)}%` : '-')
 /** 参数值展示：百分比一位小数去尾零（12 → 12%，2.5 → 2.5%） */
 const pctParam = (x: number): string => `${(x * 100).toFixed(1).replace(/\.0$/, '')}%`
-/** 版本序列色类：v1 品牌蓝（无后缀）/ v2 琥珀 alt / v3+ 紫 alt2 */
-const verCls = (idx: number): string => (idx === 0 ? '' : idx === 1 ? ' alt' : ' alt2')
+/** 版本序列色类（按注册槽位取色，删版改号色随槽位）：第 1 品牌蓝（无后缀）/ 第 2 琥珀 alt / 第 3 紫 alt2 / 第 4+ 品红 alt3 */
+const verCls = (idx: number): string => (idx === 0 ? '' : idx === 1 ? ' alt' : idx === 2 ? ' alt2' : ' alt3')
 const pnlClass = (x: number): string => (x > 0 ? 'up' : x < 0 ? 'down' : '')
 
 const buyText = (b: StrategyBuy): string => `${b.name} ${b.pct.toFixed(1)}%`
@@ -249,7 +249,11 @@ export default function StrategyCenter({
               {data != null ? (
                 <span className="strategy-params-badge num" title={t('策略参数|Strategy params')}>
                   {`${data.meta.version} · ${t(
-                    `日榜前${String(data.meta.params.walkN)}·周榜${String(data.meta.params.weeks)}周连升·涨幅${String(data.meta.params.pctLo)}~${String(data.meta.params.pctHi)}%·止盈${pctParam(data.meta.params.takeProfit)}/保本·前${String(data.meta.params.maxPick)}只|Top${String(data.meta.params.walkN)} walk·${String(data.meta.params.weeks)}W rise·${String(data.meta.params.pctLo)}~${String(data.meta.params.pctHi)}%·TP${pctParam(data.meta.params.takeProfit)}/breakeven·top${String(data.meta.params.maxPick)}`
+                    `日榜前${String(data.meta.params.walkN)}·周榜${String(data.meta.params.weeks)}周连升·涨幅${String(data.meta.params.pctLo)}~${String(data.meta.params.pctHi)}%·止盈${pctParam(data.meta.params.takeProfit)}/保本${
+                      data.meta.params.sellOnSignal ? `·${t('S点|S')}` : ''
+                    }·前${String(data.meta.params.maxPick)}只|Top${String(data.meta.params.walkN)} walk·${String(data.meta.params.weeks)}W rise·${String(data.meta.params.pctLo)}~${String(data.meta.params.pctHi)}%·TP${pctParam(data.meta.params.takeProfit)}/breakeven${
+                      data.meta.params.sellOnSignal ? `·${t('S点|S')}` : ''
+                    }·top${String(data.meta.params.maxPick)}`
                   )}`}
                 </span>
               ) : null}
@@ -493,6 +497,15 @@ export default function StrategyCenter({
                                             '收盘 < 买入价×(1−N%) 即保本离场；0 = 无缓冲，跌破买入价即离场|Exit at close < buy×(1−N%); 0 = no buffer'
                                           ),
                                           value: (d: StrategyData) => pctParam(d.meta.params.stopBuffer ?? 0)
+                                        },
+                                        {
+                                          key: 'sellOnSignal',
+                                          name: t('S 点离场|S-point exit'),
+                                          desc: t(
+                                            '开启后：止盈/保本未触发而当日出现 S 点（卖出信号，慢阴跌确认）时当日收盘离场——兜底口径，不与止盈竞争|When on, exit at close on an S-point (sell signal) day if TP/breakeven not hit — slow-bleed fallback'
+                                          ),
+                                          value: (d: StrategyData) =>
+                                            d.meta.params.sellOnSignal ? t('开|On') : t('关|Off')
                                         }
                                       ]
                                     }
@@ -576,7 +589,11 @@ export default function StrategyCenter({
                                 <span>{s.name}</span>
                                 <span className={`num ${pnlClass(s.pnlPct)}`}>{pct(s.pnlPct)}</span>
                                 <span className="chip-note">
-                                  {s.reason === 'takeprofit' ? t('止盈|TP') : t('保本|BE')}
+                                  {s.reason === 'takeprofit'
+                                    ? t('止盈|TP')
+                                    : s.reason === 'signal'
+                                      ? t('S点|S')
+                                      : t('保本|BE')}
                                 </span>
                               </span>
                             ))}
@@ -929,8 +946,16 @@ export default function StrategyCenter({
                             <td className={`num ${pnlClass(tr.pnlPct)}`}>{pct(tr.pnlPct)}</td>
                             <td className={`num ${pnlClass(tr.pnl)}`}>{money(tr.pnl)}</td>
                             <td>
-                              <span className={`strategy-tag ${tr.reason === 'takeprofit' ? 'sell' : 'be'}`}>
-                                {tr.reason === 'takeprofit' ? t('止盈|Take profit') : t('保本|Breakeven')}
+                              <span
+                                className={`strategy-tag ${
+                                  tr.reason === 'takeprofit' || tr.reason === 'signal' ? 'sell' : 'be'
+                                }`}
+                              >
+                                {tr.reason === 'takeprofit'
+                                  ? t('止盈|Take profit')
+                                  : tr.reason === 'signal'
+                                    ? t('S点|S point')
+                                    : t('保本|Breakeven')}
                               </span>
                             </td>
                           </tr>

@@ -22,11 +22,13 @@ body {
   --dropdown-bg: #ffffff;
   /* 与 klinecharts 浅色主题网格线一致（#EDEDED dashed） */
   --chart-grid: #ededed;
-  /* 版本对比序列色（v2 净值曲线/图例暖琥珀；v1 恒用品牌蓝 --tb-active；v3+ 紫 --tb-violet） */
+  /* 版本对比序列色（按注册槽位取色，删版改号色随槽位）：第 1 恒用品牌蓝 --tb-active；第 2 琥珀 --tb-warm；第 3 紫 --tb-violet；第 4+ 品红 --tb-magenta */
   --tb-warm: #d97706;
   --tb-warm-bg: rgba(217, 119, 6, 0.1);
   --tb-violet: #7c3aed;
   --tb-violet-bg: rgba(124, 58, 237, 0.1);
+  --tb-magenta: #d946ef;
+  --tb-magenta-bg: rgba(217, 70, 239, 0.1);
   /* 红涨绿跌（A 股语义，与 constants.ts 的 CN_UP_COLOR/CN_DOWN_COLOR 一致，深浅主题共用） */
   --up: #ef2323;
   --down: #14a143;
@@ -85,6 +87,8 @@ body {
   --tb-warm-bg: rgba(245, 158, 11, 0.2);
   --tb-violet: #a78bfa;
   --tb-violet-bg: rgba(167, 139, 250, 0.2);
+  --tb-magenta: #e879f9;
+  --tb-magenta-bg: rgba(232, 121, 249, 0.2);
   --up-bg: rgba(239, 35, 35, 0.2);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 6px 16px rgba(0, 0, 0, 0.34);
   --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.4);
@@ -4316,6 +4320,15 @@ body {
   fill: var(--tb-violet);
 }
 
+/* 版本对比序列（第 4+ 槽位）：品红（§2.1 --tb-magenta），四版本起与蓝/琥珀/紫区分（槽位预留） */
+#app .strategy-spark-line.alt3 {
+  stroke: var(--tb-magenta);
+}
+
+#app .strategy-spark-dot.alt3 {
+  fill: var(--tb-magenta);
+}
+
 /* 多版本图例（≥2 版本时显示）：chip = 色点 + 版本号 + 区间收益，当前版本品牌蓝描边 */
 #app .strategy-curve-legend {
   display: flex;
@@ -4362,6 +4375,14 @@ body {
 
 #app .strategy-legend-dot.alt2 {
   background: var(--tb-violet);
+}
+
+#app .strategy-legend-chip.alt3 .strategy-legend-dot {
+  background: var(--tb-magenta);
+}
+
+#app .strategy-legend-dot.alt3 {
+  background: var(--tb-magenta);
 }
 
 #app .strategy-legend-chip .chip-note {
@@ -4628,6 +4649,10 @@ body {
 
 #app .strategy-ver-switch-btn.alt2 .strategy-legend-dot {
   background: var(--tb-violet);
+}
+
+#app .strategy-ver-switch-btn.alt3 .strategy-legend-dot {
+  background: var(--tb-magenta);
 }
 
 #app .strategy-version-label {

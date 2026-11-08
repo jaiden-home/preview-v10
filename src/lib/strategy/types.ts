@@ -76,6 +76,8 @@ export interface StrategyParams {
   takeProfit: number
   /** 保本止损缓冲（小数，0 = 无缓冲：收盘 < 买入价即离场；0.02 = 收盘 < 买入价×0.98 离场） */
   stopBuffer: number
+  /** S 点离场（缺省 false = 关）：持仓期出现卖出信号（S 点）当日收盘离场——慢阴跌兜底，不与止盈/保本竞争 */
+  sellOnSignal?: boolean
   /** 单板块持仓上限（按均线比降序取前 N 只） */
   maxPick: number
   /** 买入点（B 点）口径 */
@@ -130,8 +132,8 @@ export interface StrategySell {
   pnlPct: number
   /** 盈亏（元） */
   pnl: number
-  /** 离场原因：breakeven=保本止损 takeprofit=止盈 */
-  reason: 'breakeven' | 'takeprofit'
+  /** 离场原因：breakeven=保本止损 takeprofit=止盈 signal=S 点（卖出信号兜底） */
+  reason: 'breakeven' | 'takeprofit' | 'signal'
 }
 
 /** 期末持仓（按最后收盘估值） */
