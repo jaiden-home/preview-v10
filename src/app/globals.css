@@ -5291,10 +5291,17 @@ body {
 }
 
 #app .cp-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 8px;
+  align-items: start;
+}
+
+/* 移动端（≤768px）：概念卡片单列（需置于基础规则之后方能覆盖） */
+@media (max-width: 768px) {
+  #app .cp-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 #app .cp-card {
@@ -5312,9 +5319,9 @@ body {
     background-color 0.2s ease;
 }
 
-/* 展开的概念卡片通栏（个股面板随之铺满一行） */
+/* 展开的概念卡片通栏跨满整行网格（个股面板随之铺满一行） */
 #app .cp-card.open {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
 }
 
 /* 删除确认态：红描边 + 红淡底（A 股语义：红 = 警示 / 买入，与 .cp-danger 按钮同色） */
@@ -5325,9 +5332,10 @@ body {
 
 #app .cp-card-btn {
   display: inline-flex;
+  flex: 1;
   align-items: center;
   gap: 4px;
-  max-width: 240px;
+  min-width: 0;
   padding: 1px 6px 1px 2px;
   border: none;
   border-radius: 6px;
@@ -5396,10 +5404,13 @@ body {
 }
 
 #app .cp-rename {
-  width: 160px;
+  flex: 1;
+  width: auto;
+  min-width: 0;
 }
 
 #app .cp-confirm-text {
+  flex-basis: 100%;
   font-size: 12px;
   line-height: 18px;
   color: var(--tb-text);
