@@ -23,6 +23,8 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0
 RUN apk add --no-cache wget
 COPY --from=build /app/public ./public
+# 概念卡片页（/concepts）数据集：仓库根 concept-data/*.json，运行时按需读取（standalone 不会自动追踪动态 fs 路径）
+COPY --from=build --chown=node:node /app/concept-data ./concept-data
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 USER node

@@ -4699,3 +4699,435 @@ body {
     height: 120px;
   }
 }
+
+/* ==================== 概念卡片页（/concepts，UI_SPEC §3.19） ==================== */
+/* 主区：检索条 + 卡片栅格 + 分页，纵向排布（页骨架复用 .concept-page / .concept-scroll，§3.1） */
+#app .cc-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+/* 工具栏计数：「共 N 只 · 当前 M 只」——数据集总数品牌蓝加粗，数值等宽 */
+#app .cc-count {
+  padding: 5px 4px;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text-sub);
+  white-space: nowrap;
+}
+
+#app .cc-count b {
+  font-weight: 600;
+  color: var(--tb-active);
+}
+
+/* 检索条：搜索框（§3.4 规格的 10px 圆角 / 无衬线变体）+ 重置按钮（仅有筛选时出现） */
+#app .cc-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+#app .cc-search {
+  flex: 1 1 260px;
+  max-width: 520px;
+  min-width: 0;
+  box-sizing: border-box;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  padding: 8px 12px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--radius-md);
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  transition: border-color 0.2s ease;
+}
+
+#app .cc-search::placeholder {
+  color: var(--tb-text-sub);
+}
+
+#app .tb-btn.cc-reset {
+  border: 1px solid var(--tb-border);
+  background-color: var(--tb-bg);
+  color: var(--tb-text-sub);
+}
+
+#app .tb-btn.cc-reset:hover {
+  border-color: var(--tb-active);
+  color: var(--tb-active);
+}
+
+/* 已选概念胶囊行 */
+#app .cc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 12px;
+}
+
+#app .cc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  padding: 3px 8px;
+  border: 1px solid var(--tb-active);
+  border-radius: 999px;
+  background: var(--tb-active-bg);
+  color: var(--tb-active);
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+#app .cc-chip:hover {
+  background: var(--tb-active);
+  color: var(--on-solid);
+}
+
+#app .cc-chip svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* 卡片栅格：自适应列（最小 430px），卡片顶对齐（各卡内容高度不一） */
+#app .cc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+#app .cc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+  background-color: var(--tb-bg);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  color: var(--tb-text);
+  font-size: 12px;
+  line-height: 1.55;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+#app .cc-card:hover {
+  border-color: var(--tb-active);
+  box-shadow: var(--shadow-pop);
+}
+
+/* 头行：名称（→ 行情看板）/ 代码芯片 / 板块徽记 / 「推荐 N」灰徽记，窄卡自动换行 */
+#app .cc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+#app .cc-name {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tb-text);
+  text-decoration: none;
+  word-break: break-word;
+  transition: color 0.2s ease;
+}
+
+#app .cc-name:hover {
+  color: var(--tb-active);
+}
+
+#app .cc-code {
+  flex: none;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--tb-active-bg);
+  color: var(--tb-active);
+}
+
+#app .cc-board {
+  flex: none;
+  font-size: 11px;
+  line-height: 18px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--tb-hover);
+  color: var(--tb-text-sub);
+  white-space: nowrap;
+}
+
+/* 板块徽记配色（参考页五色映射到现有令牌；深主板绿色在本项目语义为跌，改中性灰）：
+   沪主板 = 品红、创业板 = 暖琥珀、科创板 = 品牌蓝、北交所 = 紫 */
+#app .cc-board-sh-main {
+  background: var(--tb-magenta-bg);
+  color: var(--tb-magenta);
+}
+
+#app .cc-board-gem {
+  background: var(--tb-warm-bg);
+  color: var(--tb-warm);
+}
+
+#app .cc-board-star {
+  background: var(--tb-active-bg);
+  color: var(--tb-active);
+}
+
+#app .cc-board-bse {
+  background: var(--tb-violet-bg);
+  color: var(--tb-violet);
+}
+
+/* 行业 / 主业 文本行：灰标签 + 正文 */
+#app .cc-line {
+  color: var(--tb-text);
+  word-break: break-word;
+}
+
+#app .cc-lab {
+  margin-right: 6px;
+  font-size: 11px;
+  color: var(--tb-text-sub);
+}
+
+/* 概念标签：可点击筛选（悬停品牌蓝描边 / 选中态 .on 品牌蓝淡底） */
+#app .cc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+#app .cc-concept {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  padding: 2px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--tb-hover);
+  color: var(--tb-text);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+#app .cc-concept:hover,
+#app .cc-concept.on {
+  border-color: var(--tb-active);
+  background: var(--tb-active-bg);
+  color: var(--tb-active);
+}
+
+/* 概念折叠按钮：始终位于标签下方（折叠态只渲染前 N 个标签，展开态全部渲染），文字在「展开全部 N 个概念 / 收起概念」间切换；
+   chevron 展开态（aria-expanded）旋转 90° */
+#app .cc-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-active);
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.2s ease;
+}
+
+#app .cc-more:hover {
+  color: var(--tb-text);
+}
+
+#app .cc-chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  transition: transform 0.2s ease;
+}
+
+#app .cc-more[aria-expanded='true'] .cc-chevron,
+#app .cc-hype[open] > .cc-hype-sum .cc-chevron {
+  transform: rotate(90deg);
+}
+
+/* 推荐行：红（A 股语义色，不用绿）加粗标签 + 红淡底 pills */
+#app .cc-rec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+#app .cc-rec-lab {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--up);
+}
+
+#app .cc-rec-tag {
+  font-size: 12px;
+  line-height: 18px;
+  padding: 1px 9px;
+  border: 1px solid rgba(239, 35, 35, 0.45);
+  border-radius: 999px;
+  background: var(--up-bg);
+  color: var(--up);
+}
+
+/* 炒作记录：暖琥珀淡底盒，默认折叠，summary = chevron + 「炒作记录（N）」 */
+#app .cc-hype {
+  border: 1px solid var(--tb-warm);
+  border-radius: var(--radius-md);
+  background: var(--tb-warm-bg);
+}
+
+#app .cc-hype-sum {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tb-warm);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+#app .cc-hype-sum::-webkit-details-marker {
+  display: none;
+}
+
+#app .cc-hype-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 2px 12px 10px;
+  list-style: none;
+  color: var(--tb-text);
+  word-break: break-word;
+}
+
+#app .cc-hype-list li {
+  padding-left: 10px;
+  border-left: 2px solid var(--tb-warm);
+}
+
+/* 空态 / 数据目录缺失态（复用 .trade-empty 范式，§3.10） */
+#app .cc-state {
+  padding: 8px;
+}
+
+#app .cc-state-action {
+  margin-top: 10px;
+}
+
+/* 分页条（仅多页时渲染）：上一页 ｜ 页码 + 回车跳页 ｜ 下一页，整体居中 */
+#app .cc-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 0 16px;
+}
+
+#app .cc-pager .tb-btn {
+  border: 1px solid var(--tb-border);
+  background-color: var(--tb-bg);
+  color: var(--tb-text);
+}
+
+#app .cc-pager .tb-btn:hover {
+  border-color: var(--tb-active);
+  color: var(--tb-active);
+}
+
+#app .cc-pager .tb-btn.cc-pager-off {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#app .cc-pager .tb-btn.cc-pager-off:hover {
+  border-color: var(--tb-border);
+  background-color: var(--tb-bg);
+  color: var(--tb-text);
+}
+
+#app .cc-pager-info {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text-sub);
+}
+
+#app .cc-pager-info b {
+  font-weight: 600;
+  color: var(--tb-text);
+}
+
+#app .cc-jump-input {
+  width: 56px;
+  box-sizing: border-box;
+  margin: 0 2px;
+  padding: 4px 6px;
+  text-align: center;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--radius-sm);
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  transition: border-color 0.2s ease;
+}
+
+/* 移动端（≤768px）：单列卡片、内边距收窄、搜索框通栏 */
+@media (max-width: 768px) {
+  #app .cc-main {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  #app .cc-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  #app .cc-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  #app .cc-card {
+    padding: 12px;
+  }
+}

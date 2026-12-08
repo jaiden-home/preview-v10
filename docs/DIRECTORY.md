@@ -42,6 +42,7 @@ Next.js App Router 的应用根目录，包含全部页面路由与 BFF 接口�
 - `dashboard/`：行情看板页（原首页终端整体迁移，默认上证指数，服务端直出首屏行情与日 K；支持 `?symbol=` 深链，非法代码回退默认）。
 - `market/`：行情中心页（指数概览 + 官方板块榜 + 自选收藏，SSR 直供默认视图 + 客户端 15s 轮询）。
 - `screener/`：选股中心页（SSR 初载领涨看板，market.db 只读快照）。
+- `concepts/`：概念卡片页（服务端读仓库根 `concept-data/*.json` 数据集 → `?q=` 关键词 + 可重复 `?concept=` AND 筛选 + `?page=` 分页，每页 100（`CONCEPT_CARDS_PAGE_SIZE`），仅当前页卡片下发客户端；UI_SPEC §3.19）。
 - `trade/`：模拟交易页（客户端虚拟账户 + BFF 行情轮询；支持 `?symbol=` 深链，优先于本地偏好，非法代码回退）。
 - `simtrade/`：极速模拟页（历史回放 + 虚拟时钟，账务由 `/api/sim/*` BFF 权威结算）。
 - `admin/`：管理命名空间；`admin/simtrade/` 模拟设置页（标的 / 起止日期 / 倍速 / 开始暂停开关）；`admin/concepts/` 概念管理页（概念与大类增删改、组内排序、成分股划转）。
@@ -49,9 +50,9 @@ Next.js App Router 的应用根目录，包含全部页面路由与 BFF 接口�
 
 ### src/components/
 
-React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading/` 模拟交易、`home/` 首页入口、`market/` 行情中心、`screener/` 选股中心）：
+React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading/` 模拟交易、`home/` 首页入口、`market/` 行情中心、`screener/` 选股中心、`concepts/` 概念卡片、`admin/` 管理）：
 
-- `home/HomeLanding.tsx`：首页入口页（行情中心 / 选股中心 / 行情看板 / 模拟交易 / 极速模拟 / 模拟设置六张入口卡片，独立主题切换）。
+- `home/HomeLanding.tsx`：首页入口页（行情中心 / 选股中心 / 行情看板 / 模拟交易 / 极速模拟 / 模拟设置 / 概念管理 / 概念卡片入口卡片，独立主题切换）。
 
 - `market/MarketCenter.tsx`：行情中心主组件（指数概览 + 板块榜单 + 自选收藏；搜索下拉、星标、深链看板、15s 轮询内聚于此）。
 - `market/StarButton.tsx`：自选星标按钮（行情中心 / 领涨看板共用）。
@@ -59,6 +60,8 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
 - `screener/ScreenCenter.tsx`：选股中心壳（数据截至徽标 + 刷新 + 主题开关）；`LeaderBoard.tsx` 领涨看板（总览卡 + 概念热力 + chips 联动）；`ConceptTreemap.tsx` 热力图封装（treemap-heatmap 库，四周期/放大/多选）；`LeaderTable.tsx` 领涨股表（18 列排序/筛选/搜索/口径说明）。
 
 - `admin/ConceptAdmin.tsx`：概念管理页主组件（/admin/concepts，UI_SPEC §3.17）：统计带与工具行单卡 + 大类卡片网格（概念折叠面板，展开查看成分股（只读））+ 新增/编辑弹窗；写操作经 /api/admin/concepts。
+
+- `concepts/ConceptCards.tsx`：概念卡片页主组件（/concepts，UI_SPEC §3.19）：工具栏（内联计数「共 N 只 · 当前 M 只」）+ 检索条（150ms 防抖落 URL，`/` 快捷聚焦）+ 已选概念胶囊 + 个股卡片栅格（名称 → 行情看板 / 代码芯片 / 五色板块徽记 / 行业 / 主业文本行 / 概念（点击筛选，> 14 折叠为前 14 个 + 标签下方「展开 / 收起」按钮）/ 推荐 pills / 炒作折叠盒）+ 分页条（仅多页，回车跳页，翻页回顶）；检索与分页由服务端 page 完成。
 
 - `TradingTerminal.tsx`：终端主组件，负责组装工具栏、信息表格与图表挂载点。
 - `SymbolPicker.tsx` / `PeriodGroup.tsx`：标的搜索切换与周期（分时/分钟/日/周/月）切换；`PeriodGroup` 支持 `simple` 精简模式（仅日/周/月，交易页图表用）。
@@ -97,11 +100,12 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
     - `tencent/`：腾讯数据源实现（`http` 传输 / `parse` 协议解析 / `quote`（含批量）·`kline`·`timeshare`·`search`·`ranking` 接口 / `index` 组装与缓存策略）。
   - `market-db/`：行情快照库访问（`db.ts` node:sqlite 只读单例；`board.ts` 领涨看板数据服务，口径移植自 market 首页；`concepts.ts` 概念体系管理域——唯一写入口（短生命周期可写连接 + 事务 + sort normalize），`board.test.ts`/`concepts.test.ts` 内存夹具单测、`board.smoke.test.ts` 真库冒烟）。
   - `cache.ts`：TTL 缓存（含在途请求去重）。
+  - `concept-cards-data.ts`：概念卡片数据集（读仓库根 `concept-data/*.json`，限并发解析 + 规范化 + 检索串预计算，按代码升序，进程内缓存；目录缺失返回 `missing`）。
   - `rate-limit.ts`：按 IP 滑动窗口限流。
   - `schemas.ts` / `env.ts`：zod 接口参数校验与环境变量解析。
   - `api.ts` / `logger.ts`：路由层公共封装与 pino 结构化日志。
 - `screener/`：领涨看板视图类型域（环境无关，两端共用）——`types.ts` 看板元信息 + 概念热力 + 领涨股行视图模型（SSR 与 /api/screener/board 共用）。
-- 根级文件：`fundamental.ts`（基本面展示回溯与信息表格渲染）、`i18n.ts`（中英双语文案，`#en-US` hash 兼容原 SPA）、`watchlist.ts`（自选收藏 localStorage 存取，行情中心 / 领涨看板共用）、`concepts.ts`（概念管理视图类型（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构，/admin/concepts 与 /api/admin/concepts 共用）。
+- 根级文件：`fundamental.ts`（基本面展示回溯与信息表格渲染）、`i18n.ts`（中英双语文案，`#en-US` hash 兼容原 SPA）、`watchlist.ts`（自选收藏 localStorage 存取，行情中心 / 领涨看板共用）、`concepts.ts`（概念管理视图类型（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构，/admin/concepts 与 /api/admin/concepts 共用）、`concept-cards.ts`（概念卡片视图类型域（环境无关，两端共用，带测试）——个股 JSON 规范化 / 全字段检索串 / 关键词 + 概念 AND 过滤 / 分页钳制 / URL 构造，/concepts 服务端与客户端共用）。
 
 ## scripts/
 
