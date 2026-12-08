@@ -1,0 +1,5 @@
+# 静态数据目录：不派发任何 lint-staged 任务（空任务数组 = 不执行任何命令）。
+# 原因：数千个中文文件名会让 lint-staged 读取 git 输出时在 chunk 边界切坏 UTF-8 文件名，
+# 导致 prettier 找不到路径而中断提交；prettier 本身也已在 .prettierignore 中跳过此目录。
+# 注意：配置对象不能为空（lint-staged 报 Configuration should not be empty）。
+"*": []

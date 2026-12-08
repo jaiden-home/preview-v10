@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>概念属性 · 全市场卡片总览</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --line:#e6e9ef;
+    --ink:#0f172a; --ink2:#334155; --muted:#8a94a6;
+    --accent:#2563eb; --accent-soft:#eef2ff;
+    --green:#15803d; --green-soft:#ecfdf5; --green-line:#bbe7cb;
+    --amber:#b45309; --amber-soft:#fffbeb; --amber-line:#fde68a;
+    --chip:#f1f4f8;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:14px; line-height:1.55;
+  }
+  header{
+    position:sticky; top:0; z-index:50;
+    background:rgba(244,246,249,.94); backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+  }
+  .head-inner{max-width:1720px;margin:0 auto;padding:14px 22px 10px;}
+  .title-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;}
+  h1{font-size:19px;letter-spacing:.5px;}
+  .count{color:var(--muted);font-size:13px;}
+  .count b{color:var(--accent);font-weight:600;}
+  .search-row{display:flex;gap:10px;margin-top:10px;}
+  #search{
+    flex:1;max-width:520px;padding:9px 14px;font-size:14px;
+    border:1px solid #d6dbe4;border-radius:10px;outline:none;background:#fff;color:var(--ink);
+  }
+  #search:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.12);}
+  #clearBtn{
+    display:none;padding:8px 14px;font-size:13px;cursor:pointer;
+    border:1px solid #d6dbe4;border-radius:10px;background:#fff;color:var(--ink2);
+  }
+  #clearBtn:hover{border-color:var(--accent);color:var(--accent);}
+  main{max-width:1720px;margin:0 auto;padding:18px 22px 40px;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:16px;}
+  @media (max-width:520px){.grid{grid-template-columns:1fr;}}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:14px 16px;box-shadow:0 1px 2px rgba(15,23,42,.04);
+    display:flex;flex-direction:column;gap:9px;
+  }
+  .card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .stock-name{font-size:16px;font-weight:700;}
+  .stock-code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+    background:var(--accent-soft);color:#4338ca;padding:1px 8px;border-radius:6px;
+  }
+  .market{font-size:11px;padding:1px 7px;border-radius:6px;background:#f1f4f8;color:#64748b;}
+  .m-kcb{background:#e0f2fe;color:#0369a1;}
+  .m-cyb{background:#fef3e2;color:#b45309;}
+  .m-sh{background:#fce7f3;color:#be185d;}
+  .m-sz{background:#dcfce7;color:#15803d;}
+  .m-bj{background:#ede9fe;color:#6d28d9;}
+  .row{font-size:13px;color:var(--ink2);}
+  .row .lab{color:var(--muted);font-size:12px;margin-right:6px;}
+  .tags{display:flex;flex-wrap:wrap;gap:5px;}
+  .tags.limited{max-height:60px;overflow:hidden;}
+  .tag{
+    padding:2px 9px;border-radius:999px;font-size:12px;cursor:pointer;user-select:none;
+    background:var(--chip);color:var(--ink2);border:1px solid transparent;
+  }
+  .tag:hover{border-color:var(--accent);color:var(--accent);}
+  .expand-btn{
+    background:none;border:none;color:var(--accent);font-size:12px;cursor:pointer;
+    padding:0;align-self:flex-start;
+  }
+  .rec-line{display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+  .rec-line .lab{color:var(--green);font-size:12px;font-weight:600;margin-right:2px;}
+  .rec-tag{
+    padding:2px 9px;border-radius:999px;font-size:12px;
+    background:var(--green-soft);color:var(--green);border:1px solid var(--green-line);
+  }
+  details.hype{background:var(--amber-soft);border:1px solid var(--amber-line);border-radius:10px;}
+  details.hype summary{
+    cursor:pointer;padding:7px 12px;font-size:12.5px;color:var(--amber);font-weight:600;
+    list-style:none;display:flex;align-items:center;gap:6px;user-select:none;
+  }
+  details.hype summary::-webkit-details-marker{display:none;}
+  details.hype summary::before{content:"▸";transition:transform .15s;}
+  details.hype[open] summary::before{transform:rotate(90deg);}
+  details.hype ul{padding:2px 12px 10px;list-style:none;display:flex;flex-direction:column;gap:6px;}
+  details.hype li{
+    font-size:12.5px;color:#7c5410;line-height:1.6;
+    padding-left:10px;border-left:2px solid #f5cd6e;
+  }
+  .empty{
+    grid-column:1/-1;text-align:center;color:var(--muted);padding:60px 0;font-size:14px;
+  }
+  .pager{
+    display:flex;justify-content:center;align-items:center;gap:10px;
+    padding:26px 0 6px;flex-wrap:wrap;
+  }
+  .pager button{
+    padding:7px 16px;border:1px solid #d6dbe4;border-radius:9px;background:#fff;
+    color:var(--ink2);font-size:13px;cursor:pointer;
+  }
+  .pager button:disabled{opacity:.45;cursor:not-allowed;}
+  .pager button:not(:disabled):hover{border-color:var(--accent);color:var(--accent);}
+  .pager .info{font-size:13px;color:var(--muted);}
+  .pager .info b{color:var(--ink);font-weight:600;}
+  #pageJump{
+    width:56px;padding:6px 8px;border:1px solid #d6dbe4;border-radius:8px;
+    text-align:center;font-size:13px;outline:none;
+  }
+  #pageJump:focus{border-color:var(--accent);}
+</style>
+</head>
+<body>
+<header>
+  <div class="head-inner">
+    <div class="title-row">
+      <h1>概念属性 · 全市场卡片总览</h1>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="search-row">
+      <input id="search" type="search" placeholder="搜索股票名称 / 代码 / 概念 / 行业 / 主业 / 炒作内容…" autocomplete="off">
+      <button id="clearBtn">重置筛选</button>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="grid" id="grid"></div>
+  <div class="pager" id="pager"></div>
+</main>
+<script src="data.js"></script>
+<script>
+(function(){
+  "use strict";
+  var PAGE_SIZE = 100;
+  var arr = function(v){ return Array.isArray(v) ? v.map(String) : (v == null || v === "" ? [] : [String(v)]); };
+
+  function marketOf(code){
+    if (/^(688|689)/.test(code)) return ["科创板","m-kcb"];
+    if (/^30[01]/.test(code))    return ["创业板","m-cyb"];
+    if (/^60/.test(code))        return ["沪主板","m-sh"];
+    if (/^00[0-3]/.test(code))   return ["深主板","m-sz"];
+    if (/^(8|4|92)/.test(code))  return ["北交所","m-bj"];
+    return ["",""];
+  }
+
+  var stocks = (window.STOCKS || []).map(function(d){
+    var raw = String(d["股票"] == null ? "" : d["股票"]).trim();
+    var m = raw.match(/^(.*?)（(\d{6})）$/);
+    var name = m ? m[1] : raw;
+    var code = m ? m[2] : (raw.match(/\d{6}/) || [""])[0];
+    var s = {
+      name: name, code: code,
+      industry: arr(d["行业"]),
+      main: arr(d["主业"]),
+      concepts: arr(d["概念"]),
+      hype: arr(d["炒作"]),
+      rec: arr(d["推荐"])
+    };
+    s.blob = (s.raw0 = raw) + "\n" + [s.industry, s.main, s.concepts, s.hype, s.rec]
+      .map(function(a){ return a.join("\n"); }).join("\n");
+    s.blob = s.blob.toLowerCase();
+    return s;
+  });
+
+  var state = { q: "", concepts: [], page: 1 };
+  var grid = document.getElementById("grid");
+  var pager = document.getElementById("pager");
+  var countEl = document.getElementById("count");
+  var searchEl = document.getElementById("search");
+  var clearBtn = document.getElementById("clearBtn");
+
+  function el(tag, cls, text){
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function toggleConcept(c){
+    var i = state.concepts.indexOf(c);
+    if (i >= 0) state.concepts.splice(i,1); else state.concepts.push(c);
+    state.page = 1;
+    render();
+  }
+
+  function filtered(){
+    var q = state.q.toLowerCase();
+    return stocks.filter(function(s){
+      if (state.concepts.length){
+        for (var i = 0; i < state.concepts.length; i++){
+          if (s.concepts.indexOf(state.concepts[i]) < 0) return false;
+        }
+      }
+      return !q || s.blob.indexOf(q) >= 0;
+    });
+  }
+
+  function renderCard(s){
+    var card = el("div","card");
+    // 头部
+    var head = el("div","card-head");
+    head.appendChild(el("span","stock-name", s.name || s.raw0 || "未知"));
+    if (s.code) head.appendChild(el("span","stock-code", s.code));
+    var mk = marketOf(s.code);
+    if (mk[0]) head.appendChild(el("span","market " + mk[1], mk[0]));
+    if (s.rec.length) head.appendChild(el("span","market", "推荐 " + s.rec.length));
+    card.appendChild(head);
+    // 行业
+    s.industry.forEach(function(t){ var r = el("div","row"); r.appendChild(el("span","lab","行业")); r.appendChild(document.createTextNode(t)); card.appendChild(r); });
+    // 主业
+    s.main.forEach(function(t){ var r = el("div","row"); r.appendChild(el("span","lab","主业")); r.appendChild(document.createTextNode(t)); card.appendChild(r); });
+    // 概念
+    if (s.concepts.length){
+      var limited = s.concepts.length > 14;
+      var tags = el("div","tags" + (limited ? " limited" : ""));
+      s.concepts.forEach(function(c){ tags.appendChild(conceptTag(c)); });
+      card.appendChild(tags);
+      if (limited){
+        var btn = el("button","expand-btn","展开全部 " + s.concepts.length + " 个概念");
+        btn.onclick = function(){
+          var lim = tags.classList.toggle("limited");
+          btn.textContent = lim ? "展开全部 " + s.concepts.length + " 个概念" : "收起概念";
+        };
+        card.appendChild(btn);
+      }
+    }
+    // 推荐
+    if (s.rec.length){
+      var rec = el("div","rec-line");
+      rec.appendChild(el("span","lab","推荐"));
+      s.rec.forEach(function(t){ rec.appendChild(el("span","rec-tag", t)); });
+      card.appendChild(rec);
+    }
+    // 炒作
+    if (s.hype.length){
+      var det = el("details","hype");
+      var sum = el("summary", null, "炒作记录（" + s.hype.length + "）");
+      det.appendChild(sum);
+      var ul = el("ul");
+      s.hype.forEach(function(t){ ul.appendChild(el("li", null, t)); });
+      det.appendChild(ul);
+      card.appendChild(det);
+    }
+    return card;
+  }
+
+  function conceptTag(c){
+    var t = el("span","tag", c);
+    t.onclick = function(){ toggleConcept(c); };
+    return t;
+  }
+
+  var lastTotal = -1;
+  function render(scrollTop){
+    var list = filtered();
+    var total = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+    if (state.page > total) state.page = total;
+    if (scrollTop) window.scrollTo({ top: 0 });
+    grid.textContent = "";
+    if (!list.length){
+      grid.appendChild(el("div","empty","没有匹配的股票，试试更换关键词或取消概念筛选"));
+    } else {
+      var start = (state.page - 1) * PAGE_SIZE;
+      list.slice(start, start + PAGE_SIZE).forEach(function(s){ grid.appendChild(renderCard(s)); });
+    }
+    countEl.textContent = "";
+    countEl.appendChild(document.createTextNode("共 "));
+    var b = el("b", null, String(stocks.length));
+    countEl.appendChild(b);
+    countEl.appendChild(document.createTextNode(" 只 · 当前 " + list.length + " 只"));
+    var hasFilter = !!state.q || state.concepts.length > 0;
+    clearBtn.style.display = hasFilter ? "" : "none";
+    renderPager(list.length, total);
+  }
+
+  function renderPager(listLen, totalPages){
+    pager.textContent = "";
+    if (listLen <= PAGE_SIZE) return;
+    var prev = el("button", null, "上一页");
+    prev.disabled = state.page <= 1;
+    prev.onclick = function(){ state.page--; render(true); };
+    var next = el("button", null, "下一页");
+    next.disabled = state.page >= totalPages;
+    next.onclick = function(){ state.page++; render(true); };
+    var info = el("span","info");
+    info.appendChild(document.createTextNode("第 "));
+    info.appendChild(el("b", null, String(state.page)));
+    info.appendChild(document.createTextNode(" / " + totalPages + " 页，每页 " + PAGE_SIZE + " 只　跳至 "));
+    var jump = document.createElement("input");
+    jump.id = "pageJump"; jump.type = "number"; jump.min = 1; jump.max = totalPages; jump.value = state.page;
+    jump.onkeydown = function(e){
+      if (e.key === "Enter"){
+        var p = parseInt(jump.value, 10);
+        if (p >= 1 && p <= totalPages){ state.page = p; render(true); }
+      }
+    };
+    info.appendChild(jump);
+    info.appendChild(document.createTextNode(" 页"));
+    pager.appendChild(prev); pager.appendChild(info); pager.appendChild(next);
+  }
+
+  var timer = null;
+  searchEl.addEventListener("input", function(){
+    clearTimeout(timer);
+    timer = setTimeout(function(){
+      state.q = searchEl.value.trim();
+      state.page = 1;
+      render();
+    }, 150);
+  });
+  clearBtn.onclick = function(){
+    state.q = ""; state.concepts = []; state.page = 1;
+    searchEl.value = "";
+    render();
+  };
+  document.addEventListener("keydown", function(e){
+    if (e.key === "/" && document.activeElement !== searchEl){ e.preventDefault(); searchEl.focus(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

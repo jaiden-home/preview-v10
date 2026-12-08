@@ -6,3 +6,6 @@ coverage
 playwright-report
 test-results
 package-lock.json
+
+# 静态数据集（概念属性 JSON 快照，保持原样不入 prettier；任务隔离见 concept-data/.lintstagedrc）
+concept-data
