@@ -4853,16 +4853,52 @@ body {
   color: var(--tb-active);
 }
 
+/* 代码徽记 = 概念池入口按钮（§3.19）：淡底品牌蓝；悬停描边；已关联概念池（.on）实底品牌蓝 + 概念名（白字 --on-solid） */
 #app .cc-code {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--tb-active-bg);
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
-  line-height: 18px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--tb-active-bg);
+  line-height: 16px;
   color: var(--tb-active);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+#app .cc-code:hover,
+#app .cc-code.on {
+  border-color: var(--tb-active);
+}
+
+#app .cc-code.on {
+  background: var(--tb-active);
+  color: var(--on-solid);
+}
+
+/* 已关联的概念名（无衬线，超长省略），前置「·」与代码分隔 */
+#app .cc-code-pool {
+  max-width: 96px;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#app .cc-code-pool::before {
+  content: '·';
+  margin-right: 4px;
 }
 
 #app .cc-board {
@@ -4939,6 +4975,61 @@ body {
   border-color: var(--tb-active);
   background: var(--tb-active-bg);
   color: var(--tb-active);
+}
+
+/* 添加概念：标签行末尾的虚线胶囊按钮（次要文字色，悬停品牌蓝）↔ 行内输入框（品牌蓝实线描边；Enter 保存 / Esc 或失焦取消）；
+   错误行为标签下方红色小字 */
+#app .cc-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 9px;
+  border: 1px dashed var(--tb-border);
+  border-radius: 999px;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text-sub);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+#app .cc-add:hover {
+  border-color: var(--tb-active);
+  color: var(--tb-active);
+}
+
+#app .cc-add-icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+#app .cc-add-input {
+  box-sizing: border-box;
+  width: 180px;
+  padding: 2px 9px;
+  border: 1px solid var(--tb-active);
+  border-radius: 999px;
+  background: var(--tb-bg);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text);
+  transition: border-color 0.2s ease;
+}
+
+#app .cc-add-input::placeholder {
+  color: var(--tb-text-sub);
+}
+
+#app .cc-add-error {
+  font-size: 11px;
+  color: var(--up);
 }
 
 /* 概念折叠按钮：始终位于标签下方（折叠态只渲染前 N 个标签，展开态全部渲染），文字在「展开全部 N 个概念 / 收起概念」间切换；
@@ -5130,4 +5221,360 @@ body {
   #app .cc-card {
     padding: 12px;
   }
+}
+
+/* ===== 概念池（§3.20）：页面顶部模块 =====
+   头部：标题 + 概念 / 股票计数 + 新建概念（虚线胶囊 ↔ 行内输入框）+ 整体展开 / 收起（折叠态记 localStorage）；
+   列表：每个概念一张卡片（头行 = chevron + 名称 + 数量徽记，重命名 / 删除图标按钮），同一时刻只展开一个，
+   展开的概念卡片通栏（.open）并在头行下方列出关联个股（仅展示，代码 + 名称胶囊） */
+#app .cp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+#app .cp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+#app .cp-head .cc-add-error {
+  flex-basis: 100%;
+}
+
+#app .cp-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tb-text);
+}
+
+#app .cp-count {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text-sub);
+}
+
+#app .cp-count b {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--tb-active);
+}
+
+#app .cp-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+#app .cc-add:disabled,
+#app .cp .tb-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#app .cc-add:disabled:hover {
+  border-color: var(--tb-border);
+  color: var(--tb-text-sub);
+}
+
+#app .cp-empty,
+#app .cp-panel-empty {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text-sub);
+}
+
+#app .cp-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+#app .cp-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 4px;
+  max-width: 100%;
+  padding: 3px 4px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--radius-md);
+  background: var(--tb-bg);
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+/* 展开的概念卡片通栏（个股面板随之铺满一行） */
+#app .cp-card.open {
+  flex-basis: 100%;
+}
+
+/* 删除确认态：红描边 + 红淡底（A 股语义：红 = 警示 / 买入，与 .cp-danger 按钮同色） */
+#app .cp-card.confirm {
+  border-color: var(--up);
+  background: var(--up-bg);
+}
+
+#app .cp-card-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 240px;
+  padding: 1px 6px 1px 2px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--tb-text);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.2s ease;
+}
+
+#app .cp-card-btn:hover {
+  background: var(--tb-hover);
+}
+
+#app .cp-card-btn[aria-expanded='true'] .cc-chevron {
+  transform: rotate(90deg);
+}
+
+#app .cp-card-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#app .cp-card-count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--tb-active-bg);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--tb-active);
+}
+
+#app .cp-icon-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--tb-text-sub);
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+#app .cp-icon-btn:hover {
+  color: var(--tb-active);
+}
+
+#app .cp-icon-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+#app .cp-rename {
+  width: 160px;
+}
+
+#app .cp-confirm-text {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text);
+}
+
+#app .tb-btn.cp-danger {
+  border-color: var(--up);
+  color: var(--up);
+}
+
+#app .tb-btn.cp-danger:hover {
+  border-color: var(--up);
+  background-color: var(--up);
+  color: var(--on-solid);
+}
+
+#app .cp-panel {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--radius-md);
+  background: var(--tb-hover);
+}
+
+#app .cp-stocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#app .cp-stock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--tb-bg);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text);
+}
+
+#app .cp-stock-code {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--tb-text-sub);
+}
+
+#app .cp-stock-name {
+  word-break: break-word;
+}
+
+/* 概念池选择菜单（cc-code 下拉，§3.19）：标题 + 概念项（名称 + 数量，当前关联 .on 品牌蓝）
+   + 新建概念（行内输入框，与菜单项等高避免跳动）/ 已关联时追加「取消关联」 */
+#app .cc-pool {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+#app .cc-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  max-width: 260px;
+  padding: 6px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--radius-md);
+  background: var(--dropdown-bg);
+  box-shadow: var(--shadow-pop);
+}
+
+#app .cc-menu-title {
+  padding: 2px 8px 4px;
+  font-size: 11px;
+  color: var(--tb-text-sub);
+}
+
+#app .cc-menu-empty {
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text-sub);
+}
+
+#app .cc-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--tb-text);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+#app .cc-menu-item:hover {
+  background: var(--tb-hover);
+}
+
+#app .cc-menu-item.on,
+#app .cc-menu-item.on b {
+  color: var(--tb-active);
+}
+
+#app .cc-menu-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#app .cc-menu-item b {
+  flex: none;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--tb-text-sub);
+}
+
+#app .cc-menu-new {
+  justify-content: flex-start;
+  gap: 4px;
+  color: var(--tb-text-sub);
+}
+
+#app .cc-menu-new:hover {
+  color: var(--tb-active);
+}
+
+#app .cc-menu .cc-add-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+}
+
+#app .cc-menu-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--tb-border);
+}
+
+#app .cc-menu-detach {
+  color: var(--up);
+}
+
+#app .cc-menu-detach:hover {
+  background: var(--up-bg);
+}
+
+#app .cc-menu .cc-add-error {
+  padding: 2px 8px 4px;
 }

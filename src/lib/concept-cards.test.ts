@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  appendConceptToRaw,
   boardOf,
   buildConceptCardsUrl,
   buildSearchBlob,
   filterConceptCards,
+  formatConceptCardFile,
   paginateConceptCards,
   parseStockLabel,
+  spliceConceptIntoFile,
   toggleConcept,
   toConceptCardRecord,
   toConceptCardView,
@@ -175,5 +178,97 @@ describe('buildConceptCardsUrl', () => {
       '/concepts?q=%E4%B8%87%E7%A7%91&concept=%E7%89%A9%E4%B8%9A&concept=%E5%9F%8E%E5%B8%82%E6%9B%B4%E6%96%B0&page=3'
     )
     expect(buildConceptCardsUrl({ concepts: [''] })).toBe('/concepts')
+  })
+})
+
+describe('appendConceptToRaw', () => {
+  it('追加到「概念」末尾：保留其他键与键序，不改动原对象', () => {
+    const raw = { 股票: '万科A（000002）', 行业: ['地产'], 概念: ['物业'], 炒作: [] }
+    const { next, duplicate } = appendConceptToRaw(raw, '城市更新')
+    expect(duplicate).toBe(false)
+    expect(next).toEqual({ 股票: '万科A（000002）', 行业: ['地产'], 概念: ['物业', '城市更新'], 炒作: [] })
+    expect(Object.keys(next)).toEqual(['股票', '行业', '概念', '炒作'])
+    expect(raw['概念']).toEqual(['物业'])
+  })
+
+  it('精确重复返回 duplicate 且原对象原样返回；首尾空白视为不同', () => {
+    const raw = { 概念: ['物业'] }
+    expect(appendConceptToRaw(raw, '物业')).toEqual({ next: raw, duplicate: true })
+    expect(appendConceptToRaw(raw, ' 物业 ').duplicate).toBe(false)
+  })
+
+  it('「概念」缺失 / 非数组按空数组重建', () => {
+    expect(appendConceptToRaw({ 股票: 'x' }, '新概念').next).toEqual({ 股票: 'x', 概念: ['新概念'] })
+    expect(appendConceptToRaw({ 概念: '算力' }, '新概念').next).toEqual({ 概念: ['新概念'] })
+  })
+})
+
+describe('spliceConceptIntoFile', () => {
+  // 数据集三种真实排版：A = 1 空格缩进 / 数组逐行 / 无末尾换行；B = 2 空格 / 数组单行 / 末尾换行；C = 2 空格 / 长数组手工折行
+  const styleA =
+    '{\n "股票": "万科A（000002）",\n "行业": [\n  "地产"\n ],\n "概念": [\n  "物业",\n  "城市更新"\n ],\n "炒作": []\n}'
+  const styleB =
+    '{\n  "股票": "中际旭创（300308）",\n  "行业": ["通信设备"],\n  "概念": ["AI 算力", "光模块"],\n  "炒作": []\n}\n'
+  const styleC = '{\n  "概念": [\n    "a", "b",\n    "c", "d"\n  ],\n  "炒作": []\n}\n'
+
+  /** 追加后校验：语义 = 原对象 + 新概念；且仅多出一段插入文本 insertion（去掉即原文） */
+  const expectSplice = (text: string, concept: string, insertion: string) => {
+    const out = spliceConceptIntoFile(text, concept)
+    expect(out).not.toBeNull()
+    const raw = JSON.parse(text) as { 概念: string[] }
+    expect(JSON.parse(out as string)).toEqual({ ...raw, 概念: [...raw['概念'], concept] })
+    const at = (out as string).lastIndexOf(insertion)
+    const head = (out as string).slice(0, at)
+    expect(head + (out as string).slice(at + insertion.length)).toBe(text)
+    return out as string
+  }
+
+  it('逐行数组（1 空格缩进）：新元素独占一行，沿用缩进，其余字节不变', () => {
+    const out = expectSplice(styleA, '旧改', ',\n  "旧改"')
+    expect(out).toContain(' "概念": [\n  "物业",\n  "城市更新",\n  "旧改"\n ],\n "炒作": []\n}')
+    expect(out.endsWith('}')).toBe(true)
+  })
+
+  it('单行数组（2 空格缩进）：追加为同行末项，末尾换行保留', () => {
+    const out = expectSplice(styleB, 'CPO', ', "CPO"')
+    expect(out).toContain('  "概念": ["AI 算力", "光模块", "CPO"],\n')
+    expect(out.endsWith('\n')).toBe(true)
+  })
+
+  it('手工折行数组：新元素独占一行插在末项之后、闭合括号之前', () => {
+    const out = expectSplice(styleC, 'new', ',\n    "new"')
+    expect(out).toContain('    "c", "d",\n    "new"\n  ],')
+  })
+
+  it('空数组：多行排版文件展开为三行，单行排版文件写成 ["x"]', () => {
+    const emptyA = styleA.replace('"概念": [\n  "物业",\n  "城市更新"\n ]', '"概念": []')
+    expect(spliceConceptIntoFile(emptyA, '物业')).toBe(emptyA.replace('"概念": []', '"概念": [\n  "物业"\n ]'))
+    expect(spliceConceptIntoFile(styleB.replace('"概念": ["AI 算力", "光模块"]', '"概念": []'), 'CPO')).toContain(
+      '"概念": ["CPO"]'
+    )
+  })
+
+  it('扫描跳过字符串内的括号 / 转义引号 / 嵌套结构', () => {
+    const tricky = JSON.stringify(['a]b', 'c"d', 'e\\', '[x]', '"概念": ['])
+    expectSplice(`{\n "概念": ${tricky}\n}`, 'new', ', "new"')
+    const nested = '{\n "概念": [\n  [\n   "a"\n  ],\n  "b"\n ]\n}'
+    expectSplice(nested, 'new', ',\n  "new"')
+  })
+
+  it('顶层「概念」缺失、非数组或非逐行排版（无法定位）返回 null', () => {
+    expect(spliceConceptIntoFile('{\n "股票": "x"\n}', 'a')).toBeNull()
+    expect(spliceConceptIntoFile('{\n "概念": "算力"\n}', 'a')).toBeNull()
+    expect(spliceConceptIntoFile('{"概念":["a"]}', 'b')).toBeNull()
+  })
+})
+
+describe('formatConceptCardFile', () => {
+  it('沿用原文件缩进宽度与末尾换行', () => {
+    expect(formatConceptCardFile('{\n  "a": []\n}\n', { a: [1] })).toBe('{\n  "a": [\n    1\n  ]\n}\n')
+    expect(formatConceptCardFile('{\n "a": []\n}', { a: [] })).toBe('{\n "a": []\n}')
+  })
+
+  it('探测不到缩进时按 1 空格', () => {
+    expect(formatConceptCardFile('{}', { a: 1 })).toBe('{\n "a": 1\n}')
   })
 })

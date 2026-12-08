@@ -38,11 +38,13 @@ Next.js App Router 的应用根目录，包含全部页面路由与 BFF 接口�
   - `market/`：行情中心总览（`board/sort/dir` 板块榜视图 + `symbols` 自选批量 → `{ indices, ranking, watches }`）。
   - `screener/board/`：领涨看板数据（`GET`：概览 + 概念热力四周期 + 趋势达标领涨股表；`?refresh=1` 绕缓存重算；5min 进程缓存）。
   - `admin/concepts/`：概念体系管理（`GET` 概念全景，可重复 `?concept=` 附各展开概念成分表（只读，`__unassigned__` = 未分类虚拟键；多开面板各自独立）；`POST` 七写动作 create/update/delete/rename-category/reorder/move/set-member，zod 校验，短生命周期可写连接事务完成，写后使看板缓存失效；大类顺序仅页面本地 localStorage，不走接口）。
+  - `concept-cards/`：概念卡片写接口（`POST { code, concept }`：给 `concept-data/<名称>-<代码>.json` 的「概念」数组追加一项，zod 校验 + 限流，写入串行化 + 临时文件 rename 原子替换，进程缓存原地更新；精确重复返回 `duplicate` 不写盘；`missing` 503 / `not_found` 404 / `invalid_file` 409）。
+  - `concept-pool/`：概念池写接口（`POST { action, ... }`：`create` / `rename` / `delete` / `assign`（`concept: null` = 取消关联，每股独占一个概念），zod 校验 + 限流，读改写 `concept-data/concept-pool.json`（串行化 + 临时文件 rename 原子替换，文件结构非法时拒写）；`not_found` 404 / `duplicate`、`invalid_file` 409 / `invalid_params` 400）。
   - `healthz/`：健康检查（`{ status, uptime, timestamp }`，供 Docker HEALTHCHECK 与探活使用）。
 - `dashboard/`：行情看板页（原首页终端整体迁移，默认上证指数，服务端直出首屏行情与日 K；支持 `?symbol=` 深链，非法代码回退默认）。
 - `market/`：行情中心页（指数概览 + 官方板块榜 + 自选收藏，SSR 直供默认视图 + 客户端 15s 轮询）。
 - `screener/`：选股中心页（SSR 初载领涨看板，market.db 只读快照）。
-- `concepts/`：概念卡片页（服务端读仓库根 `concept-data/*.json` 数据集 → `?q=` 关键词 + 可重复 `?concept=` AND 筛选 + `?page=` 分页，每页 100（`CONCEPT_CARDS_PAGE_SIZE`），仅当前页卡片下发客户端；UI_SPEC §3.19）。
+- `concepts/`：概念卡片页（服务端读仓库根 `concept-data/*.json` 数据集 → `?q=` 关键词 + 可重复 `?concept=` AND 筛选 + `?page=` 分页，每页 100（`CONCEPT_CARDS_PAGE_SIZE`），仅当前页卡片下发客户端；同读 `concept-data/concept-pool.json` 概念池下发（股票名由数据集索引补全）；UI_SPEC §3.19 / §3.20）。
 - `trade/`：模拟交易页（客户端虚拟账户 + BFF 行情轮询；支持 `?symbol=` 深链，优先于本地偏好，非法代码回退）。
 - `simtrade/`：极速模拟页（历史回放 + 虚拟时钟，账务由 `/api/sim/*` BFF 权威结算）。
 - `admin/`：管理命名空间；`admin/simtrade/` 模拟设置页（标的 / 起止日期 / 倍速 / 开始暂停开关）；`admin/concepts/` 概念管理页（概念与大类增删改、组内排序、成分股划转）。
@@ -61,7 +63,7 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
 
 - `admin/ConceptAdmin.tsx`：概念管理页主组件（/admin/concepts，UI_SPEC §3.17）：统计带与工具行单卡 + 大类卡片网格（概念折叠面板，展开查看成分股（只读））+ 新增/编辑弹窗；写操作经 /api/admin/concepts。
 
-- `concepts/ConceptCards.tsx`：概念卡片页主组件（/concepts，UI_SPEC §3.19）：工具栏（内联计数「共 N 只 · 当前 M 只」）+ 检索条（150ms 防抖落 URL，`/` 快捷聚焦）+ 已选概念胶囊 + 个股卡片栅格（名称 → 行情看板 / 代码芯片 / 五色板块徽记 / 行业 / 主业文本行 / 概念（点击筛选，> 14 折叠为前 14 个 + 标签下方「展开 / 收起」按钮）/ 推荐 pills / 炒作折叠盒）+ 分页条（仅多页，回车跳页，翻页回顶）；检索与分页由服务端 page 完成。
+- `concepts/ConceptCards.tsx`：概念卡片页主组件（/concepts，UI_SPEC §3.19 / §3.20）：工具栏（内联计数「共 N 只 · 当前 M 只」）+ 概念池模块 `ConceptPoolPanel`（顶部：概念列表卡片 `PoolConceptCard`——展开看个股 / 重命名 / 删除确认，新建行内输入，整体收起记 localStorage；`POST /api/concept-pool`）+ 检索条（150ms 防抖落 URL，`/` 快捷聚焦）+ 已选概念胶囊 + 个股卡片栅格（名称 → 行情看板 / 代码芯片 = 概念池入口按钮（下拉菜单选概念 / 新建 / 取消关联，已关联实底品牌蓝 + 概念名）/ 五色板块徽记 / 行业 / 主业文本行 / 概念（点击筛选，> 14 折叠为前 14 个 + 标签下方「展开 / 收起」按钮；标签行末「添加概念」行内输入，`POST /api/concept-cards` 写回源文件后 `router.refresh()`）/ 推荐 pills / 炒作折叠盒）+ 分页条（仅多页，回车跳页，翻页回顶）；检索与分页由服务端 page 完成。
 
 - `TradingTerminal.tsx`：终端主组件，负责组装工具栏、信息表格与图表挂载点。
 - `SymbolPicker.tsx` / `PeriodGroup.tsx`：标的搜索切换与周期（分时/分钟/日/周/月）切换；`PeriodGroup` 支持 `simple` 精简模式（仅日/周/月，交易页图表用）。
@@ -100,12 +102,13 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
     - `tencent/`：腾讯数据源实现（`http` 传输 / `parse` 协议解析 / `quote`（含批量）·`kline`·`timeshare`·`search`·`ranking` 接口 / `index` 组装与缓存策略）。
   - `market-db/`：行情快照库访问（`db.ts` node:sqlite 只读单例；`board.ts` 领涨看板数据服务，口径移植自 market 首页；`concepts.ts` 概念体系管理域——唯一写入口（短生命周期可写连接 + 事务 + sort normalize），`board.test.ts`/`concepts.test.ts` 内存夹具单测、`board.smoke.test.ts` 真库冒烟）。
   - `cache.ts`：TTL 缓存（含在途请求去重）。
-  - `concept-cards-data.ts`：概念卡片数据集（读仓库根 `concept-data/*.json`，限并发解析 + 规范化 + 检索串预计算，按代码升序，进程内缓存；目录缺失返回 `missing`）。
+  - `concept-cards-data.ts`：概念卡片数据集（读仓库根 `concept-data/*.json`（按名排除 `concept-pool.json`），限并发解析 + 规范化 + 检索串预计算，按代码升序，进程内缓存；目录缺失返回 `missing`）。
+  - `concept-pool-data.ts`：概念池读写（`concept-data/concept-pool.json`：每次请求直读、结构非法标记 `invalid`；写入 = 串行化 + 纯函数变更 + 临时文件 rename 原子替换，`ConceptPoolWriteError` 携带错误码）。
   - `rate-limit.ts`：按 IP 滑动窗口限流。
   - `schemas.ts` / `env.ts`：zod 接口参数校验与环境变量解析。
   - `api.ts` / `logger.ts`：路由层公共封装与 pino 结构化日志。
 - `screener/`：领涨看板视图类型域（环境无关，两端共用）——`types.ts` 看板元信息 + 概念热力 + 领涨股行视图模型（SSR 与 /api/screener/board 共用）。
-- 根级文件：`fundamental.ts`（基本面展示回溯与信息表格渲染）、`i18n.ts`（中英双语文案，`#en-US` hash 兼容原 SPA）、`watchlist.ts`（自选收藏 localStorage 存取，行情中心 / 领涨看板共用）、`concepts.ts`（概念管理视图类型（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构，/admin/concepts 与 /api/admin/concepts 共用）、`concept-cards.ts`（概念卡片视图类型域（环境无关，两端共用，带测试）——个股 JSON 规范化 / 全字段检索串 / 关键词 + 概念 AND 过滤 / 分页钳制 / URL 构造，/concepts 服务端与客户端共用）。
+- 根级文件：`fundamental.ts`（基本面展示回溯与信息表格渲染）、`i18n.ts`（中英双语文案，`#en-US` hash 兼容原 SPA）、`watchlist.ts`（自选收藏 localStorage 存取，行情中心 / 领涨看板共用）、`concepts.ts`（概念管理视图类型（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构，/admin/concepts 与 /api/admin/concepts 共用）、`concept-cards.ts`（概念卡片视图类型域（环境无关，两端共用，带测试）——个股 JSON 规范化 / 全字段检索串 / 关键词 + 概念 AND 过滤 / 分页钳制 / URL 构造，/concepts 服务端与客户端共用）、`concept-pool.ts`（概念池纯函数域（环境无关，两端共用，带测试）——文件解析 / 序列化、create / rename / delete / assign（每股独占一个概念）、视图模型（股票名补全）+ 代码 → 概念索引）。
 
 ## scripts/
 

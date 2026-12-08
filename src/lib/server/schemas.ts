@@ -74,6 +74,25 @@ const conceptNameField = z.string().trim().min(1, 'concept name is required').ma
 const categoryNameField = z.string().trim().min(1, 'category name is required').max(30, 'category name is too long')
 const stockCodeField = z.string().regex(/^\d{6}$/, 'code must be a 6-digit stock code')
 
+/** 概念卡片追加概念（/api/concept-cards）：6 位裸代码 + 1~30 字符概念名（禁控制字符），写回 concept-data 源文件 */
+export const conceptCardAddSchema = z.object({
+  code: stockCodeField,
+  concept: conceptNameField.regex(/^[^\u0000-\u001f\u007f]+$/, 'concept name contains control characters')
+})
+
+/** 概念池写动作（/api/concept-pool，动作语义见 lib/concept-pool.ts）：概念名 1~30 字符且禁控制字符；assign 的 concept 为 null = 取消关联 */
+const poolConceptNameField = conceptNameField.regex(
+  /^[^\u0000-\u001f\u007f]+$/,
+  'concept name contains control characters'
+)
+export const conceptPoolSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('create'), name: poolConceptNameField }),
+  z.object({ action: z.literal('rename'), name: poolConceptNameField, to: poolConceptNameField }),
+  z.object({ action: z.literal('delete'), name: poolConceptNameField }),
+  z.object({ action: z.literal('assign'), code: stockCodeField, concept: poolConceptNameField.nullable() })
+])
+export type ConceptPoolBody = z.infer<typeof conceptPoolSchema>
+
 export const conceptAdminSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('create'), name: conceptNameField, category: categoryNameField }),
   z

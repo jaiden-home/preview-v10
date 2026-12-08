@@ -318,14 +318,28 @@ A‴ 策略模拟交易（market.db 只读快照回放）：**入口 = 首页「
 - **已选概念胶囊行 `.cc-chips`**：`.cc-chip` 品牌蓝描边淡底（`--tb-active` / `--tb-active-bg`，悬停实底 + `--on-solid`）+ 内联 × 图标，点击即移除该概念。
 - **卡片栅格 `.cc-grid`**：`repeat(auto-fill, minmax(430px, 1fr))`，间距 16px，`align-items: start`（各卡高度不一）；≤768px 单列。
 - **个股卡片 `.cc-card`**（`.trade-card` 同款底 / 描边 / `--radius-lg` / `--shadow-card`，内边距 14×16，纵向间距 8px，悬停品牌蓝描边 + `--shadow-pop`）：
-  - **头行 `.cc-head`**：`.cc-name` 14px/600（→ `/dashboard?symbol=<市场前缀><代码>`）+ `.cc-code` 代码芯片（等宽 12px，`--tb-active` 字 / `--tb-active-bg` 底，6px 圆角）+ `.cc-board` 板块徽记（11px 圆角胶囊，参考页五色映射到现有令牌：沪主板 = `--tb-magenta`、创业板 = `--tb-warm`、科创板 = `--tb-active`、北交所 = `--tb-violet`、深主板 = 中性灰 `--tb-text-sub` / `--tb-hover`——绿在本项目只表达跌 / 亏损，不用于徽记）+ 有推荐时灰徽记「推荐 N」。
+  - **头行 `.cc-head`**：`.cc-name` 14px/600（→ `/dashboard?symbol=<市场前缀><代码>`）+ `.cc-code` 代码芯片（等宽 12px，`--tb-active` 字 / `--tb-active-bg` 底，6px 圆角；v2.129 起为**按钮 = 概念池入口**：悬停品牌蓝描边；已关联概念池时 `.on` = 实底 `--tb-active` + `--on-solid` 白字，并追加无衬线 11px 的概念名 `.cc-code-pool`（前置「·」，超长省略），点击弹出 §3.20 的概念菜单）+ `.cc-board` 板块徽记（11px 圆角胶囊，参考页五色映射到现有令牌：沪主板 = `--tb-magenta`、创业板 = `--tb-warm`、科创板 = `--tb-active`、北交所 = `--tb-violet`、深主板 = 中性灰 `--tb-text-sub` / `--tb-hover`——绿在本项目只表达跌 / 亏损，不用于徽记）+ 有推荐时灰徽记「推荐 N」。
   - **行业 / 主业 文本行 `.cc-line`**：灰标签 `.cc-lab`（11px）+ 正文（12px），每条一行（参考页样式，不再用胶囊 / `dl`）。
   - **概念 `.cc-tags`**：可点击 `.cc-concept` 胶囊（`--tb-hover` 底、999px、悬停 / 选中态 `.on` 品牌蓝淡底 + 描边，`aria-pressed`），点击 = 按该概念筛选（再点移除）；> 14 个（`CONCEPT_CARD_TAGS_SHOWN`）时出现文字按钮 `.cc-more`「展开全部 N 个概念 / 收起概念」（右向 chevron 内联 SVG，展开态旋转 90°）——按钮**始终位于标签下方**：折叠态只渲染前 14 个标签，展开态全部渲染（组件内 `useState`，非 `<details>`；避免 summary 在展开后跑到标签上方）。
+  - **添加概念 `.cc-add`（v2.128）**：标签行末恒有虚线胶囊按钮「+ 添加概念」（`--tb-border` 虚线描边 / `--tb-text-sub` 字，悬停品牌蓝描边 + 字；内联 + SVG），点击切换为行内输入框 `.cc-add-input`（品牌蓝实线描边、`--tb-bg` 底、999px、`--font-sans` 12px、宽 180px，占位「新概念，回车保存」；回车保存、Esc / 失焦取消，输入法合成中的按键不处理，请求中失焦不关闭）；保存 = `POST /api/concept-cards { code, concept }` → 源文件「概念」数组末尾追加一项（文本拼接保留原排版：多行数组新增独立一行、单行数组追加末项；临时文件 rename 原子替换 + 进程缓存原地更新）→ 成功后收起输入、卡片保持展开并 `router.refresh()` 重跑服务端筛选；重复（`duplicate`）/ 参数非法 / 文件异常在标签下方 `.cc-add-error`（11px `--up`，`role="alert"`）提示。
   - **推荐 `.cc-rec`**：红（`--up`，A 股正向色，不用绿）加粗标签「推荐」+ `.cc-rec-tag` pills（`--up` 字 / `--up-bg` 底 / `--up` 派生 45% 描边）。
   - **炒作 `.cc-hype`**：暖琥珀淡底盒（`--tb-warm` 描边 / `--tb-warm-bg` 底，`--radius-md`），默认折叠的原生 `<details>`，`summary.cc-hype-sum` = chevron + 「炒作记录（N）」，展开后 `ul.cc-hype-list` 条目（正文色 + 2px `--tb-warm` 左边线）。
 - **空态**：无命中时 `.trade-empty`（标题「没有匹配的股票」+ 副文案 + 「重置筛选」按钮），不再包卡片壳。
 - **分页条 `.cc-pager`**：仅多页（`pages > 1`）时渲染，居中排布「上一页 / 下一页」`.tb-btn` 描边按钮（边界态 `.cc-pager-off` 灰化禁用）+ 中间 `<form.cc-pager-info>`：「第 **x** / y 页，每页 100 只　跳至 [number 输入] 页」，回车跳页（越界 / 非法忽略，输入框 `key=page` 重置为当前页）；翻页后滚动容器回到顶部。
 - **文案与动效**：全部 `t('中文|English')`；图标内联 SVG（含折叠 chevron，无字符符号 / emoji）；过渡统一 `0.2s ease`（颜色 / 边框 / 阴影 / chevron transform）。
+
+### 3.20 概念池模块（/concepts 顶部，v2.129）
+
+- **定位与数据**：`.cc-main` 内、检索条之上的 `section.trade-card.cp`（纵向 12×14 内边距）；数据 = 仓库根 `concept-data/concept-pool.json`（`[{ name, codes: string[] }]`，卡片加载器按文件名排除、不计入卡片总数），服务端 `lib/server/concept-pool-data` 每次请求直读（无缓存），股票名由数据集索引补全（缺名回退代码）；纯函数在 `lib/concept-pool.ts`。一股**只能属于一个概念**（assign 先从其他概念移除再加入目标末尾）。
+- **头部 `.cp-head`**（flex-wrap，操作区 `.cp-actions` 右对齐 `margin-left: auto`）：标题 `.cp-title`「概念池」（14px/600）+ 计数 `.cp-count`「共 **N** 个概念 · **M** 只股」（数字 `--font-num` 等宽、`--tb-active` 加粗）+ 新建 + 整体展开 / 收起。文件结构非法时头部下方 `.cc-add-error` 提示「概念池文件格式异常，已停用写入…」且「新建概念」置灰（`.cc-add:disabled`），菜单仍可读但写入一律 409。
+- **新建**：复用 `.cc-add` 虚线胶囊「+ 新建概念」↔ `.cc-add-input` 行内输入框（§3.19，占位「概念名称，回车保存」；回车保存 / Esc 或失焦取消 / 请求中失焦不关闭），成功后自动展开新概念；重名 / 非法 / 频率等错误在头部下方 `.cc-add-error`（`role="alert"`）。
+- **整体折叠**：`.tb-btn.cc-reset`「收起 / 展开」（`aria-expanded` 指向列表），折叠态记 localStorage（`concept-pool-collapsed`，SSR 首帧固定展开后再同步，避免双端不一致）。
+- **概念列表卡片 `.cp-card`**（`.cp-list` flex-wrap，间距 8px；卡片 = `--tb-bg` 底 / `--tb-border` 描边 / `--radius-md`，内边距 3×4）：头行 `.cp-card-btn` = chevron（展开态旋转 90°）+ 名称 `.cp-card-name`（超长省略，最大 240px）+ 数量徽记 `.cp-card-count`（999px 胶囊，`--tb-active-bg` / `--tb-active`，11px 等宽）；右侧两个图标按钮 `.cp-icon-btn`（22px 方形，`--tb-text-sub` 悬停 `--tb-active`，铅笔 = 重命名 / 垃圾桶 = 删除，均带 `aria-label`）。同一时刻只展开一个概念（不记忆）；展开的卡片 `.open` 通栏（`flex-basis: 100%`），头行下方 `.cp-panel`（`--tb-hover` 底 / `--tb-border` 描边 / `--radius-md`）列出关联个股 `.cp-stock` 胶囊（`--tb-bg` 底：代码 `.cp-stock-code` 等宽灰 + 名称正文色）——**仅展示**，移除 / 划转只能在该股卡片的 cc-code 菜单操作；空概念显示「暂无关联股票：点击下方个股卡片的代码加入」。
+- **重命名**：头行切换为 `.cc-add-input.cp-rename`（宽 160px，预填当前名）+ × 图标按钮；Enter 保存、Esc / 失焦 / × 取消，空名或同名 = 取消；撞名等错误留在输入态并在卡片内 `.cc-add-error` 提示；成功后保持展开态。
+- **删除**：卡片内二次确认 `.cp-card.confirm`（红描边 `--up` + `--up-bg` 淡底，A 股警示色）= 文案「删除后 N 只股将取消关联，确认删除？」/「确认删除该概念？」+ `.tb-btn.cc-reset.cp-danger`「删除」（红描边红字，悬停实底 `--up` + `--on-solid`）+「取消」；删除成功后其个股恢复未关联。
+- **cc-code 概念菜单 `.cc-menu`**（§3.19，`useDismiss` 外点 / Esc 关闭）：代码下方 4px 左对齐弹层（`--dropdown-bg` / `--tb-border` / `--radius-md` / `--shadow-pop`，z-index 100，宽 180~260px）= 标题「加入概念池」+ 全部概念项 `.cc-menu-item`（`role="menuitem"`，28px 行高：名称 + 右侧等宽加粗数量 `b`；当前关联项 `.on` 品牌蓝，点击 = 关闭不请求）+「+ 新建概念…」（切换为与菜单项等高的 `.cc-add-input`，回车 = 先 create 再 assign 两步串行，任一步失败留在菜单提示）；已关联时追加分隔线 `.cc-menu-sep` + 红色「取消关联「X」」`.cc-menu-detach`（`--up` 字，悬停 `--up-bg`）。请求中菜单项全部 `disabled`；错误在菜单底部 `.cc-add-error`。
+- **空态**：池为空时 `.cp-empty`「还没有概念，点「新建概念」创建」；菜单内对应「还没有概念」。
+- **文案与动效**：全部 `t('中文|English')`；图标内联 SVG；过渡统一 `0.2s ease`（颜色 / 边框 / 阴影 / chevron transform）。
 
 ## 4. 响应式断点
 
@@ -478,6 +492,8 @@ A‴ 策略模拟交易（market.db 只读快照回放）：**入口 = 首页「
 
 | v2.126 | **概念卡片页（§3.19）**：新增 `/concepts`——仓库根 `concept-data/` 5,228 只个股一股一卡（行业 / 主业 / 概念 / 炒作 / 推荐），服务端读取 + 进程缓存，关键词 / 概念 AND 筛选 + 分页全部落 URL（每页 60）；概念 > 12 / 炒作 > 3 原生 `<details>` 渐进披露；概念标签点击即筛选；首页新增「概念卡片」入口卡；Dockerfile 随镜像分发 `concept-data/`；边缘 404 白名单加 `concepts` |
 | v2.127 | **概念卡片页（§3.19）重构**（参考静态总览页）：工具栏内联计数「共 N 只 · 当前 M 只」取代三格统计带；栅格 `minmax(340px → 430px)`、间距 16px；卡片重排 = 名称 + 代码芯片 + 五色板块徽记（沪主板品红 / 创业板暖琥珀 / 科创板品牌蓝 / 北交所紫 / 深主板中性灰）+「推荐 N」灰徽记，行业 / 主业改灰标签文本行，概念 > 14 折叠（chevron SVG 文字按钮），推荐 = 红 pills（A 股正向色，不用绿），炒作 = 暖琥珀折叠盒（全部条目入 `<details>`，移除 `CONCEPT_CARD_HYPE_SHOWN`）；移除「行情 →」按钮（名称即深链）；每页 60 → 100；搜索 150ms 防抖 + `/` 快捷聚焦 + 新占位文案，「清除筛选」改描边「重置筛选」；分页条仅多页时出现、页码与跳页输入合为一行、翻页回顶；空态去卡片壳 |
+| v2.128 | **概念卡片页（§3.19）添加概念**：卡片标签行末新增虚线胶囊「+ 添加概念」↔ 行内输入框（回车保存 / Esc 或失焦取消，输入法合成中不触发）；新增 `POST /api/concept-cards`（zod 校验 + 限流，写回 `concept-data/<名称>-<代码>.json` 的「概念」数组：文本拼接保留原文件排版、临时文件 rename 原子替换、进程缓存原地更新），成功后 `router.refresh()` 即时显示新标签；重复 / 非法 / 文件异常在卡片内红色小字提示 |
+| v2.129 | **概念池（§3.20）+ cc-code 概念池入口（§3.19）**：`/concepts` 顶部新增「概念池」模块——每个概念一张列表卡片（chevron + 名称 + 关联股票数徽记，重命名 / 删除图标按钮，删除卡片内红色二次确认），同一时刻展开一个且通栏列出个股（仅展示）；新建概念走虚线胶囊 ↔ 行内输入框；整体展开 / 收起记 localStorage。数据 = `concept-data/concept-pool.json`（每股独占一个概念），新增 `POST /api/concept-pool`（create / rename / delete / assign 四动作，zod + 限流，串行 + 临时文件原子替换）。卡片 `.cc-code` 改为按钮：点击弹出概念菜单（概念 + 数量、新建概念、取消关联），已关联时实底品牌蓝 + 概念名 |
 
 ## 7. AI 交付前检查清单
 

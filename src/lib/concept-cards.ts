@@ -1,5 +1,5 @@
 /**
- * 概念卡片视图类型域（环境无关，两端共用）：个股 JSON 记录规范化 + 检索/分页纯函数 + URL 构造。
+ * 概念卡片视图类型域（环境无关，两端共用）：个股 JSON 记录规范化 + 检索/分页纯函数 + URL 构造 + 追加概念写回计算。
  * 数据源 = 仓库根 `concept-data/<名称>-<代码>.json`（股票 / 行业 / 主业 / 概念 / 炒作 / 推荐），
  * 服务端经 `lib/server/concept-cards-data` 读取后只把当前页卡片下发给 /concepts 页面。
  */
@@ -146,6 +146,75 @@ export const paginateConceptCards = (
 /** 概念筛选切换：已选则移除，未选则追加 */
 export const toggleConcept = (concepts: string[], concept: string): string[] =>
   concepts.includes(concept) ? concepts.filter((c) => c !== concept) : [...concepts, concept]
+
+// ==================== 卡片追加概念（/concepts「添加概念」写回源文件） ====================
+
+/** 原始 JSON 追加概念：精确重复返回 duplicate 且原对象不变；「概念」缺失 / 非数组按 [] 重建；展开保留原键序 */
+export const appendConceptToRaw = (
+  raw: Record<string, unknown>,
+  concept: string
+): { next: Record<string, unknown>; duplicate: boolean } => {
+  const list = Array.isArray(raw['概念']) ? raw['概念'] : []
+  if (list.includes(concept)) return { next: raw, duplicate: true }
+  return { next: { ...raw, 概念: [...list, concept] }, duplicate: false }
+}
+
+/** 顶层「概念」数组起始位置（键独占一行，缩进任意；JSON 字符串不含裸换行，行首匹配不会落到字符串值内） */
+const CONCEPT_ARRAY_RE = /^([ \t]*)"概念":[ \t]*\[/m
+
+/** 从 `open`（刚过 `[`）扫描到与之匹配的 `]` 下标，跳过字符串内的括号与转义；未闭合返回 -1 */
+const findArrayEnd = (text: string, open: number): number => {
+  let depth = 1
+  let inString = false
+  for (let i = open; i < text.length; i++) {
+    const ch = text[i]
+    if (inString) {
+      if (ch === '\\') i++
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === '[' || ch === '{') depth++
+    else if (ch === ']' || ch === '}') {
+      depth--
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
+/**
+ * 在源文件文本的「概念」数组末尾插入一个元素，数组之外的字节原样保留（数据集存在逐行 / 单行 / 手工折行三种排版，
+ * 整体重排会产生无关 diff）：多行数组追加为独立一行（沿用缩进），单行数组追加为同行末项。
+ * 顶层「概念」键缺失或不是数组时返回 null（调用方整体重排兜底）。
+ */
+export const spliceConceptIntoFile = (text: string, concept: string): string | null => {
+  const match = CONCEPT_ARRAY_RE.exec(text)
+  if (!match) return null
+  const open = match.index + match[0].length
+  const close = findArrayEnd(text, open)
+  if (close < 0) return null
+  const indent = match[1]
+  const body = text.slice(open, close)
+  const expanded = body.includes('\n') || text.includes(`\n${indent}${indent}"`)
+  const trimmed = body.trimEnd()
+  const cut = open + trimmed.length
+  const quoted = JSON.stringify(concept)
+  const insertion = !trimmed
+    ? expanded
+      ? `\n${indent}${indent}${quoted}\n${indent}`
+      : quoted
+    : expanded
+      ? `,\n${indent}${indent}${quoted}`
+      : `, ${quoted}`
+  return text.slice(0, cut) + insertion + text.slice(cut)
+}
+
+/** 整体重排兜底（仅在无法定位「概念」数组时使用）：沿用原文件的缩进宽度与末尾换行 */
+export const formatConceptCardFile = (text: string, raw: Record<string, unknown>): string => {
+  const width = /^([ \t]+)"/m.exec(text)?.[1].length ?? 1
+  return JSON.stringify(raw, null, width) + (text.endsWith('\n') ? '\n' : '')
+}
 
 /** 列表页 URL：空参数与第 1 页省略；`concept` 可重复（AND 语义） */
 export const buildConceptCardsUrl = (
