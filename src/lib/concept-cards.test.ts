@@ -8,6 +8,7 @@ import {
   formatConceptCardFile,
   paginateConceptCards,
   parseStockLabel,
+  sortConceptCardsByPool,
   spliceConceptIntoFile,
   toggleConcept,
   toConceptCardRecord,
@@ -102,6 +103,31 @@ describe('buildSearchBlob + filterConceptCards', () => {
   it('概念筛选去重且忽略空串；保持输入顺序', () => {
     expect(filterConceptCards(items, '', ['', '光模块', '光模块']).map((x) => x.code)).toEqual(['300308'])
     expect(filterConceptCards(items, '', []).map((x) => x.code)).toEqual(['000002', '300308', '600519'])
+  })
+})
+
+describe('sortConceptCardsByPool', () => {
+  const items = ['000001', '000002', '000003', '000004', '000005'].map((code) => item(code, `股${code}`, []))
+
+  it('关联概念池的个股整体后置，两组内部保持原顺序', () => {
+    expect(sortConceptCardsByPool(items, new Set(['000002', '000005'])).map((x) => x.code)).toEqual([
+      '000001',
+      '000003',
+      '000004',
+      '000002',
+      '000005'
+    ])
+  })
+
+  it('池为空或无命中时原样返回', () => {
+    expect(sortConceptCardsByPool(items, new Set())).toBe(items)
+    expect(sortConceptCardsByPool(items, new Set(['600000']))).toBe(items)
+  })
+
+  it('全部命中时顺序不变', () => {
+    expect(sortConceptCardsByPool(items, new Set(items.map((x) => x.code))).map((x) => x.code)).toEqual(
+      items.map((x) => x.code)
+    )
   })
 })
 

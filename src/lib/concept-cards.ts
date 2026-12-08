@@ -110,6 +110,15 @@ export const filterConceptCards = (items: ConceptCardItem[], q: string, concepts
   )
 }
 
+/** 已加入概念池的个股整体排到末尾（两组各自保持输入顺序 = 代码升序；稳定分区，在分页之前执行） */
+export const sortConceptCardsByPool = (items: ConceptCardItem[], poolCodes: ReadonlySet<string>): ConceptCardItem[] => {
+  if (poolCodes.size === 0) return items
+  const unlinked: ConceptCardItem[] = []
+  const linked: ConceptCardItem[] = []
+  for (const item of items) (poolCodes.has(item.code) ? linked : unlinked).push(item)
+  return linked.length ? [...unlinked, ...linked] : items
+}
+
 export interface ConceptCardsPage {
   items: ConceptCardItem[]
   /** 筛选后总条数 */
