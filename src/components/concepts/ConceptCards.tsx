@@ -984,7 +984,7 @@ function StockCard({ card, concepts, onToggleConcept, onAdded, pool, poolConcept
               {pool.length === 0 && !poolCreating && (
                 <div className="cc-menu-empty">{t('还没有概念|No concepts yet')}</div>
               )}
-              {pool.map((entry) => (
+              {[...pool].reverse().map((entry) => (
                 <button
                   key={entry.name}
                   type="button"
