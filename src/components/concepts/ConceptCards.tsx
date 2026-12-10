@@ -30,6 +30,8 @@ interface ConceptCardsProps {
   q: string
   /** 已选概念（AND） */
   concepts: string[]
+  /** 概念池筛选：已选概念名（`?pool=`，空串 = 未筛选；服务端已校验仍在池中） */
+  poolFilter: string
   /** 数据目录缺失 */
   missing: boolean
   /** 数据集总条数（未筛选） */
@@ -114,6 +116,7 @@ export default function ConceptCards({
   pages,
   q,
   concepts,
+  poolFilter,
   missing,
   datasetTotal,
   pool,
@@ -191,11 +194,18 @@ export default function ConceptCards({
     }
   }
 
-  const go = (next: { q?: string; concepts?: string[]; page?: number }) => {
+  const go = (next: { q?: string; concepts?: string[]; pool?: string; page?: number }) => {
     const nextQ = next.q ?? submittedRef.current
     submittedRef.current = nextQ
     if (next.q !== undefined) setText(nextQ)
-    router.push(buildConceptCardsUrl({ q: nextQ, concepts: next.concepts ?? concepts, page: next.page ?? 1 }))
+    router.push(
+      buildConceptCardsUrl({
+        q: nextQ,
+        concepts: next.concepts ?? concepts,
+        pool: next.pool ?? poolFilter,
+        page: next.page ?? 1
+      })
+    )
   }
 
   const onInput = (value: string) => {
@@ -215,9 +225,15 @@ export default function ConceptCards({
     go({ q: text, concepts: toggleConcept(concepts, concept), page: 1 })
   }
 
+  // 概念池筛选：选中概念池里的概念 → 下方只看该概念成分股；再点取消。与关键词 / 概念筛选 AND 叠加
+  const onTogglePoolFilter = (name: string) => {
+    clearTimer()
+    go({ q: text, pool: poolFilter === name ? '' : name, page: 1 })
+  }
+
   const onReset = () => {
     clearTimer()
-    go({ q: '', concepts: [], page: 1 })
+    go({ q: '', concepts: [], pool: '', page: 1 })
   }
 
   // 跳页：回车提交；越界 / 非法 / 当前页忽略
@@ -227,7 +243,7 @@ export default function ConceptCards({
     if (target >= 1 && target <= pages && target !== page) go({ page: target })
   }
 
-  const filtered = q !== '' || concepts.length > 0
+  const filtered = q !== '' || concepts.length > 0 || poolFilter !== ''
   const resetLabel = t('重置筛选|Reset filters')
 
   return (
@@ -277,8 +293,15 @@ export default function ConceptCards({
           </div>
         ) : (
           <div className="cc-main">
-            {/* 概念池：页面顶部，概念列表卡片（默认收起，点击展开看个股） */}
-            <ConceptPoolPanel pool={pool} poolInvalid={poolInvalid} onPoolAction={onPoolAction} t={t} />
+            {/* 概念池：页面顶部，概念列表卡片（默认收起，点击展开看个股）；漏斗按钮 = 只看该概念成分股 */}
+            <ConceptPoolPanel
+              pool={pool}
+              poolInvalid={poolInvalid}
+              poolFilter={poolFilter}
+              onTogglePoolFilter={onTogglePoolFilter}
+              onPoolAction={onPoolAction}
+              t={t}
+            />
 
             {/* 检索 + 概念筛选条 */}
             <section className="trade-card">
@@ -301,8 +324,40 @@ export default function ConceptCards({
                   </button>
                 )}
               </form>
-              {concepts.length > 0 && (
-                <div className="cc-chips" aria-label={t('已选概念|Selected concepts')}>
+              {(concepts.length > 0 || poolFilter !== '') && (
+                <div className="cc-chips" aria-label={t('已选筛选|Active filters')}>
+                  {poolFilter && (
+                    <button
+                      type="button"
+                      className="cc-chip cc-chip-pool"
+                      onClick={() => onTogglePoolFilter(poolFilter)}
+                      aria-label={`${t('取消概念池筛选|Remove pool filter')} ${poolFilter}`}
+                    >
+                      <svg
+                        viewBox="0 0 12 12"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M1.5 2.5h9L7.2 6.8v3.7L4.8 9.2V6.8z" />
+                      </svg>
+                      {t('概念池|Pool')} · {poolFilter}
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 6l12 12" />
+                        <path d="M18 6L6 18" />
+                      </svg>
+                    </button>
+                  )}
                   {concepts.map((concept) => (
                     <button
                       key={concept}
@@ -361,7 +416,10 @@ export default function ConceptCards({
                 {pages > 1 && (
                   <nav className="cc-pager" aria-label={t('分页|Pagination')}>
                     {page > 1 ? (
-                      <Link className="tb-btn" href={buildConceptCardsUrl({ q, concepts, page: page - 1 })}>
+                      <Link
+                        className="tb-btn"
+                        href={buildConceptCardsUrl({ q, concepts, pool: poolFilter, page: page - 1 })}
+                      >
                         {t('上一页|Prev')}
                       </Link>
                     ) : (
@@ -391,7 +449,10 @@ export default function ConceptCards({
                       {t(' 页|')}
                     </form>
                     {page < pages ? (
-                      <Link className="tb-btn" href={buildConceptCardsUrl({ q, concepts, page: page + 1 })}>
+                      <Link
+                        className="tb-btn"
+                        href={buildConceptCardsUrl({ q, concepts, pool: poolFilter, page: page + 1 })}
+                      >
                         {t('下一页|Next')}
                       </Link>
                     ) : (
@@ -485,6 +546,23 @@ function TrashIcon() {
   )
 }
 
+/** 漏斗图标（概念池筛选） */
+function FunnelIcon() {
+  return (
+    <svg
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M1.5 2.5h9L7.2 6.8v3.7L4.8 9.2V6.8z" />
+    </svg>
+  )
+}
+
 /** 「×」图标（重命名取消） */
 function XIcon() {
   return (
@@ -505,6 +583,10 @@ function XIcon() {
 interface ConceptPoolPanelProps {
   pool: ConceptPoolEntryView[]
   poolInvalid: boolean
+  /** 当前概念池筛选（已选概念名；空串 = 未筛选） */
+  poolFilter: string
+  /** 点击概念卡漏斗：选中 / 取消该概念的成分股筛选（触发父级导航重跑服务端筛选） */
+  onTogglePoolFilter: (name: string) => void
   /** 写动作：成功返回 null（父组件已触发刷新），失败返回文案 */
   onPoolAction: (action: ConceptPoolAction) => Promise<string | null>
   t: Translate
@@ -514,7 +596,14 @@ interface ConceptPoolPanelProps {
  * 概念池模块（页面顶部）：每个概念一张列表卡片（默认收起，点击展开看关联个股）；整体可收起（状态记 localStorage）。
  * 头部：标题 + 概念 / 股票计数 + 新建概念（行内输入框）；文件结构非法时提示并停用写入
  */
-function ConceptPoolPanel({ pool, poolInvalid, onPoolAction, t }: ConceptPoolPanelProps) {
+function ConceptPoolPanel({
+  pool,
+  poolInvalid,
+  poolFilter,
+  onTogglePoolFilter,
+  onPoolAction,
+  t
+}: ConceptPoolPanelProps) {
   const [collapsed, setCollapsed] = useState(false)
   // 当前展开的概念（同时只开一个，不记忆）
   const [openName, setOpenName] = useState<string | null>(null)
@@ -633,7 +722,9 @@ function ConceptPoolPanel({ pool, poolInvalid, onPoolAction, t }: ConceptPoolPan
                 key={entry.name}
                 entry={entry}
                 open={openName === entry.name}
+                filtered={poolFilter === entry.name}
                 onToggle={() => toggleOpen(entry.name)}
+                onFilter={() => onTogglePoolFilter(entry.name)}
                 onRenamed={(from, to) => setOpenName(openName === from ? to : openName)}
                 onPoolAction={onPoolAction}
                 t={t}
@@ -648,7 +739,11 @@ function ConceptPoolPanel({ pool, poolInvalid, onPoolAction, t }: ConceptPoolPan
 interface PoolConceptCardProps {
   entry: ConceptPoolEntryView
   open: boolean
+  /** 该概念正处于概念池筛选态（下方列表只看它的成分股） */
+  filtered: boolean
   onToggle: () => void
+  /** 漏斗按钮：选中 / 取消该概念的成分股筛选 */
+  onFilter: () => void
   /** 重命名成功后同步父级的展开态（卡片按 name 作 key 会重挂载） */
   onRenamed: (from: string, to: string) => void
   onPoolAction: (action: ConceptPoolAction) => Promise<string | null>
@@ -656,10 +751,19 @@ interface PoolConceptCardProps {
 }
 
 /**
- * 单个概念列表卡片：头行（chevron + 名称 + 股票数徽记）+ 重命名 / 删除图标按钮；展开后通栏列出关联个股（仅展示）。
+ * 单个概念列表卡片：头行（chevron + 名称 + 股票数徽记）+ 筛选 / 重命名 / 删除图标按钮；展开后通栏列出关联个股（仅展示）。
  * 重命名 = 行内输入框（Enter 保存 / Esc 或失焦取消）；删除 = 卡片内二次确认（红色描边）
  */
-function PoolConceptCard({ entry, open, onToggle, onRenamed, onPoolAction, t }: PoolConceptCardProps) {
+function PoolConceptCard({
+  entry,
+  open,
+  filtered,
+  onToggle,
+  onFilter,
+  onRenamed,
+  onPoolAction,
+  t
+}: PoolConceptCardProps) {
   const [mode, setMode] = useState<'view' | 'rename' | 'confirm'>('view')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -705,7 +809,11 @@ function PoolConceptCard({ entry, open, onToggle, onRenamed, onPoolAction, t }: 
   }
 
   return (
-    <div className={`cp-card${open && mode === 'view' ? ' open' : ''}${mode === 'confirm' ? ' confirm' : ''}`}>
+    <div
+      className={`cp-card${open && mode === 'view' ? ' open' : ''}${mode === 'confirm' ? ' confirm' : ''}${
+        filtered ? ' filtered' : ''
+      }`}
+    >
       {mode === 'view' && (
         <>
           <button type="button" className="cp-card-btn" aria-expanded={open} onClick={onToggle}>
@@ -714,6 +822,16 @@ function PoolConceptCard({ entry, open, onToggle, onRenamed, onPoolAction, t }: 
             <span className="cp-card-count" title={t('关联股票数|Linked stocks')}>
               {entry.stocks.length.toLocaleString()}
             </span>
+          </button>
+          <button
+            type="button"
+            className={`cp-icon-btn cp-filter${filtered ? ' on' : ''}`}
+            title={filtered ? t('取消筛选|Clear filter') : t('只看该概念的股票|Show only this concept’s stocks')}
+            aria-pressed={filtered}
+            aria-label={`${filtered ? t('取消筛选|Clear filter') : t('筛选|Filter')} ${entry.name}`}
+            onClick={onFilter}
+          >
+            <FunnelIcon />
           </button>
           <button
             type="button"

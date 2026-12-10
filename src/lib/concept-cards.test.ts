@@ -5,6 +5,7 @@ import {
   buildConceptCardsUrl,
   buildSearchBlob,
   filterConceptCards,
+  filterConceptCardsByPool,
   formatConceptCardFile,
   paginateConceptCards,
   parseStockLabel,
@@ -131,6 +132,34 @@ describe('sortConceptCardsByPool', () => {
   })
 })
 
+describe('filterConceptCardsByPool', () => {
+  const items = ['000001', '000002', '000003', '000004'].map((code) => item(code, `股${code}`, []))
+
+  it('未筛选（null）原样返回', () => {
+    expect(filterConceptCardsByPool(items, null)).toBe(items)
+  })
+
+  it('只保留概念成分内卡片，保持输入顺序', () => {
+    expect(filterConceptCardsByPool(items, new Set(['000004', '000002'])).map((x) => x.code)).toEqual([
+      '000002',
+      '000004'
+    ])
+  })
+
+  it('空成分 / 无命中 → 空集', () => {
+    expect(filterConceptCardsByPool(items, new Set())).toEqual([])
+    expect(filterConceptCardsByPool(items, new Set(['600000']))).toEqual([])
+  })
+
+  it('与关键词 / 概念筛选 AND 叠加', () => {
+    const byKeyword = filterConceptCards(items, '00000', [])
+    expect(filterConceptCardsByPool(byKeyword, new Set(['000001', '000003'])).map((x) => x.code)).toEqual([
+      '000001',
+      '000003'
+    ])
+  })
+})
+
 describe('paginateConceptCards', () => {
   const items = Array.from({ length: 7 }, (_, i) => item(String(i).padStart(6, '0'), `股${i}`, []))
 
@@ -204,6 +233,16 @@ describe('buildConceptCardsUrl', () => {
       '/concepts?q=%E4%B8%87%E7%A7%91&concept=%E7%89%A9%E4%B8%9A&concept=%E5%9F%8E%E5%B8%82%E6%9B%B4%E6%96%B0&page=3'
     )
     expect(buildConceptCardsUrl({ concepts: [''] })).toBe('/concepts')
+  })
+
+  it('概念池筛选 pool 编码，空串省略', () => {
+    expect(buildConceptCardsUrl({ pool: '房地产开发' })).toBe(
+      '/concepts?pool=%E6%88%BF%E5%9C%B0%E4%BA%A7%E5%BC%80%E5%8F%91'
+    )
+    expect(buildConceptCardsUrl({ pool: '' })).toBe('/concepts')
+    expect(buildConceptCardsUrl({ q: '万科', concepts: ['物业'], pool: '地产', page: 2 })).toBe(
+      '/concepts?q=%E4%B8%87%E7%A7%91&concept=%E7%89%A9%E4%B8%9A&pool=%E5%9C%B0%E4%BA%A7&page=2'
+    )
   })
 })
 

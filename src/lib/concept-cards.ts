@@ -119,6 +119,12 @@ export const sortConceptCardsByPool = (items: ConceptCardItem[], poolCodes: Read
   return linked.length ? [...unlinked, ...linked] : items
 }
 
+/** 概念池筛选（?pool=<概念名>）：`codes` 为 null 不过滤；否则只保留该概念成分内的卡片（空成分 → 空集），保持输入顺序 */
+export const filterConceptCardsByPool = (
+  items: ConceptCardItem[],
+  codes: ReadonlySet<string> | null
+): ConceptCardItem[] => (codes ? items.filter((item) => codes.has(item.code)) : items)
+
 export interface ConceptCardsPage {
   items: ConceptCardItem[]
   /** 筛选后总条数 */
@@ -225,15 +231,16 @@ export const formatConceptCardFile = (text: string, raw: Record<string, unknown>
   return JSON.stringify(raw, null, width) + (text.endsWith('\n') ? '\n' : '')
 }
 
-/** 列表页 URL：空参数与第 1 页省略；`concept` 可重复（AND 语义） */
+/** 列表页 URL：空参数与第 1 页省略；`concept` 可重复（AND 语义）；`pool` = 概念池筛选（单个概念名） */
 export const buildConceptCardsUrl = (
-  query: { q?: string; concepts?: string[]; page?: number },
+  query: { q?: string; concepts?: string[]; pool?: string; page?: number },
   basePath = '/concepts'
 ): string => {
   const params = new URLSearchParams()
   const q = query.q?.trim()
   if (q) params.set('q', q)
   for (const concept of query.concepts ?? []) if (concept) params.append('concept', concept)
+  if (query.pool) params.set('pool', query.pool)
   if (query.page && query.page > 1) params.set('page', String(query.page))
   const search = params.toString()
   return search ? `${basePath}?${search}` : basePath

@@ -5403,6 +5403,17 @@ body {
   height: 12px;
 }
 
+/* 概念池筛选态：概念卡品牌蓝描边 + 漏斗按钮实底（与 .cc-code.on 同范式），悬停保持实底 */
+#app .cp-card.filtered {
+  border-color: var(--tb-active);
+}
+
+#app .cp-icon-btn.on,
+#app .cp-icon-btn.on:hover {
+  background: var(--tb-active);
+  color: var(--on-solid);
+}
+
 #app .cp-rename {
   flex: 1;
   width: auto;
