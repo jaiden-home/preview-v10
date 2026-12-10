@@ -2,7 +2,14 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent
+} from 'react'
 import ThemeToggle from '@/components/terminal/ThemeToggle'
 import { useDismiss } from '@/components/terminal/useDismiss'
 import { useLocale } from '@/components/terminal/useLocale'
@@ -652,6 +659,34 @@ function ConceptPoolPanel({
 
   const toggleOpen = (name: string) => setOpenName(openName === name ? null : name)
 
+  // —— 拖拽排序（HTML5 DnD，同 /admin/concepts：dragover 期间 dataTransfer 不可读，源概念名记在 ref） ——
+  const dragNameRef = useRef<string | null>(null)
+  const [dragOver, setDragOver] = useState<{ name: string; pos: 'before' | 'after' } | null>(null)
+
+  const endDrag = (): void => {
+    dragNameRef.current = null
+    setDragOver(null)
+  }
+
+  /** 落点：目标卡前 / 后插入——多列栅格按左右半区，≤768px 单列按上下半区（与落点指示线的断点一致） */
+  const dropPosOf = (event: DragEvent<HTMLElement>): 'before' | 'after' => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (window.matchMedia('(max-width: 768px)').matches) {
+      return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+    }
+    return event.clientX < rect.left + rect.width / 2 ? 'before' : 'after'
+  }
+
+  const moveCard = async (event: DragEvent<HTMLElement>, target: string, pos: 'before' | 'after'): Promise<void> => {
+    const raw = event.dataTransfer.getData('text/plain')
+    const source = pool.some((entry) => entry.name === raw) ? raw : dragNameRef.current
+    endDrag()
+    const to = pool.findIndex((entry) => entry.name === target)
+    if (!source || source === target || to < 0) return
+    const err = await onPoolAction({ action: 'move', name: source, index: to + (pos === 'after' ? 1 : 0) })
+    if (err) setError(err)
+  }
+
   return (
     <section className="trade-card cp" aria-label={t('概念池|Concept pool')}>
       <header className="cp-head">
@@ -726,6 +761,27 @@ function ConceptPoolPanel({
                 onToggle={() => toggleOpen(entry.name)}
                 onFilter={() => onTogglePoolFilter(entry.name)}
                 onRenamed={(from, to) => setOpenName(openName === from ? to : openName)}
+                drag={{
+                  draggable: !busy && !poolInvalid,
+                  over: dragOver?.name === entry.name ? dragOver.pos : null,
+                  onDragStart: (event) => {
+                    dragNameRef.current = entry.name
+                    event.dataTransfer.setData('text/plain', entry.name)
+                    event.dataTransfer.effectAllowed = 'move'
+                  },
+                  onDragEnd: endDrag,
+                  onDragOver: (event) => {
+                    const source = dragNameRef.current
+                    if (!source || source === entry.name) return
+                    event.preventDefault()
+                    const pos = dropPosOf(event)
+                    setDragOver((cur) =>
+                      cur?.name === entry.name && cur.pos === pos ? cur : { name: entry.name, pos }
+                    )
+                  },
+                  onDragLeave: () => setDragOver((cur) => (cur?.name === entry.name ? null : cur)),
+                  onDrop: (event) => void moveCard(event, entry.name, dropPosOf(event))
+                }}
                 onPoolAction={onPoolAction}
                 t={t}
               />
@@ -746,8 +802,21 @@ interface PoolConceptCardProps {
   onFilter: () => void
   /** 重命名成功后同步父级的展开态（卡片按 name 作 key 会重挂载） */
   onRenamed: (from: string, to: string) => void
+  /** 拖拽排序（父级下发：是否可拖 + 落点指示 + 事件） */
+  drag: CardDrag
   onPoolAction: (action: ConceptPoolAction) => Promise<string | null>
   t: Translate
+}
+
+/** 概念卡拖拽排序的下发属性（展开挂到卡片根节点） */
+interface CardDrag {
+  draggable: boolean
+  over: 'before' | 'after' | null
+  onDragStart: (event: DragEvent<HTMLElement>) => void
+  onDragEnd: () => void
+  onDragOver: (event: DragEvent<HTMLElement>) => void
+  onDragLeave: () => void
+  onDrop: (event: DragEvent<HTMLElement>) => void
 }
 
 /**
@@ -761,6 +830,7 @@ function PoolConceptCard({
   onToggle,
   onFilter,
   onRenamed,
+  drag,
   onPoolAction,
   t
 }: PoolConceptCardProps) {
@@ -812,7 +882,14 @@ function PoolConceptCard({
     <div
       className={`cp-card${open && mode === 'view' ? ' open' : ''}${mode === 'confirm' ? ' confirm' : ''}${
         filtered ? ' filtered' : ''
-      }`}
+      }${drag.over ? ` drag-${drag.over}` : ''}`}
+      title={drag.draggable && mode === 'view' ? t('拖拽可调整顺序|Drag to reorder') : undefined}
+      draggable={drag.draggable && mode === 'view'}
+      onDragStart={drag.onDragStart}
+      onDragEnd={drag.onDragEnd}
+      onDragOver={drag.onDragOver}
+      onDragLeave={drag.onDragLeave}
+      onDrop={drag.onDrop}
     >
       {mode === 'view' && (
         <>

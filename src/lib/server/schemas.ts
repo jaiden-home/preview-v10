@@ -89,7 +89,12 @@ export const conceptPoolSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('create'), name: poolConceptNameField }),
   z.object({ action: z.literal('rename'), name: poolConceptNameField, to: poolConceptNameField }),
   z.object({ action: z.literal('delete'), name: poolConceptNameField }),
-  z.object({ action: z.literal('assign'), code: stockCodeField, concept: poolConceptNameField.nullable() })
+  z.object({ action: z.literal('assign'), code: stockCodeField, concept: poolConceptNameField.nullable() }),
+  z.object({
+    action: z.literal('move'),
+    name: poolConceptNameField,
+    index: z.number().int().min(0, 'index must be >= 0')
+  })
 ])
 export type ConceptPoolBody = z.infer<typeof conceptPoolSchema>
 

@@ -4,6 +4,7 @@ import {
   assignStock,
   createConcept,
   deleteConcept,
+  moveConcept,
   parseConceptPool,
   renameConcept,
   serializeConceptPool,
@@ -77,5 +78,7 @@ export const applyConceptPoolAction = (action: ConceptPoolAction): Promise<void>
         return deleteConcept(pool, action.name)
       case 'assign':
         return assignStock(pool, action.code, action.concept)
+      case 'move':
+        return moveConcept(pool, action.name, action.index)
     }
   })

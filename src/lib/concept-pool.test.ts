@@ -3,6 +3,7 @@ import {
   assignStock,
   createConcept,
   deleteConcept,
+  moveConcept,
   parseConceptPool,
   poolConceptIndex,
   renameConcept,
@@ -96,6 +97,48 @@ describe('deleteConcept', () => {
 
   it('概念不存在 → not_found', () => {
     expect(deleteConcept(pool, '不存在')).toEqual({ ok: false, error: 'not_found' })
+  })
+})
+
+describe('moveConcept', () => {
+  const four: ConceptPool = ['甲', '乙', '丙', '丁'].map((name) => ({ name, codes: [] }))
+  const names = (list: ConceptPool) => list.map((entry) => entry.name)
+
+  it('index = 插到原数组该下标之前：前移 / 后移 / 移到首尾', () => {
+    const front = moveConcept(four, '丙', 0)
+    expect(front.ok && names(front.pool)).toEqual(['丙', '甲', '乙', '丁'])
+    const back = moveConcept(four, '甲', 3)
+    expect(back.ok && names(back.pool)).toEqual(['乙', '丙', '甲', '丁'])
+    const end = moveConcept(four, '甲', 4)
+    expect(end.ok && names(end.pool)).toEqual(['乙', '丙', '丁', '甲'])
+  })
+
+  it('位置不变（原位 / 相邻落点）→ 原引用返回（跳过写盘）；越界 index 钳制', () => {
+    expect(moveConcept(four, '乙', 1)).toEqual({ ok: true, pool: four })
+    expect(moveConcept(four, '乙', 2)).toEqual({ ok: true, pool: four })
+    const same = moveConcept(four, '乙', 1)
+    expect(same.ok && same.pool).toBe(four)
+    const clamped = moveConcept(four, '丁', 99)
+    expect(clamped.ok && clamped.pool).toBe(four)
+    const front = moveConcept(four, '丁', -5)
+    expect(front.ok && names(front.pool)).toEqual(['丁', '甲', '乙', '丙'])
+  })
+
+  it('概念不存在 → not_found，不改原池', () => {
+    expect(moveConcept(four, '戊', 0)).toEqual({ ok: false, error: 'not_found' })
+    expect(names(four)).toEqual(['甲', '乙', '丙', '丁'])
+  })
+
+  it('概念内的股票与顺序保持不变', () => {
+    const withCodes: ConceptPool = [
+      { name: '钢铁', codes: ['600581', '000709'] },
+      { name: '机器人', codes: ['300024'] }
+    ]
+    const moved = moveConcept(withCodes, '机器人', 0)
+    expect(moved.ok && moved.pool).toEqual([
+      { name: '机器人', codes: ['300024'] },
+      { name: '钢铁', codes: ['600581', '000709'] }
+    ])
   })
 })
 

@@ -5408,6 +5408,30 @@ body {
   border-color: var(--tb-active);
 }
 
+/* 概念池拖拽排序：可拖卡片手型光标；落点指示 = 目标卡左右缘品牌蓝插入线（多列栅格为水平流向） */
+#app .cp-card[draggable='true'] {
+  cursor: grab;
+}
+
+#app .cp-card.drag-before {
+  box-shadow: inset 2px 0 0 var(--tb-active);
+}
+
+#app .cp-card.drag-after {
+  box-shadow: inset -2px 0 0 var(--tb-active);
+}
+
+/* 移动端（≤768px）：单列纵向排布，落点指示改为上下缘（与组件 dropPosOf 的断点一致） */
+@media (max-width: 768px) {
+  #app .cp-card.drag-before {
+    box-shadow: inset 0 2px 0 var(--tb-active);
+  }
+
+  #app .cp-card.drag-after {
+    box-shadow: inset 0 -2px 0 var(--tb-active);
+  }
+}
+
 #app .cp-icon-btn.on,
 #app .cp-icon-btn.on:hover {
   background: var(--tb-active);

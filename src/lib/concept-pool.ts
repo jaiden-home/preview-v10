@@ -27,6 +27,8 @@ export type ConceptPoolAction =
   | { action: 'rename'; name: string; to: string }
   | { action: 'delete'; name: string }
   | { action: 'assign'; code: string; concept: string | null }
+  /** 拖拽排序：把概念插到原数组的下标 index 之前 */
+  | { action: 'move'; name: string; index: number }
 
 export type PoolResult = { ok: true; pool: ConceptPool } | { ok: false; error: 'not_found' | 'duplicate' }
 
@@ -73,6 +75,21 @@ export const renameConcept = (pool: ConceptPool, name: string, to: string): Pool
 export const deleteConcept = (pool: ConceptPool, name: string): PoolResult => {
   if (!pool.some((entry) => entry.name === name)) return { ok: false, error: 'not_found' }
   return { ok: true, pool: pool.filter((entry) => entry.name !== name) }
+}
+
+/**
+ * 拖拽排序：概念插到原数组的下标 index 之前（0 = 移到最前；越界钳制）。
+ * 概念不存在 → not_found；位置不变（含相邻落点）→ 原引用返回（调用方据此跳过写盘）。
+ */
+export const moveConcept = (pool: ConceptPool, name: string, index: number): PoolResult => {
+  const moved = pool.find((entry) => entry.name === name)
+  if (!moved) return { ok: false, error: 'not_found' }
+  const from = pool.indexOf(moved)
+  const to = Math.min(Math.max(Math.trunc(index), 0), pool.length)
+  if (to === from || to === from + 1) return { ok: true, pool }
+  const next = pool.filter((entry) => entry !== moved)
+  next.splice(to > from ? to - 1 : to, 0, moved)
+  return { ok: true, pool: next }
 }
 
 /**

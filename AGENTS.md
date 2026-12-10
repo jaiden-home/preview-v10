@@ -33,7 +33,7 @@ A 股行情预览 + 模拟交易的 Web 终端：Next.js 16（App Router，stand
 - `lib/screener/`：领涨看板视图类型域（环境无关，两端共用）——`types.ts` 看板元信息 + 概念热力 + 领涨股行视图模型（SSR 与 /api/screener/board 共用）。
 - `lib/concepts.ts`：概念管理视图类型域（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构（/admin/concepts 与 /api/admin/concepts 共用）。
 - `lib/concept-cards.ts`：概念卡片视图类型域（环境无关，两端共用，带测试）——个股 JSON 规范化 / 全字段检索串 / 关键词 + 概念 AND 过滤 / 概念池成分筛选（`?pool=`，单选）/ 已入概念池个股后置排序 / 分页钳制 / URL 构造；数据集读取在 `lib/server/concept-cards-data.ts`（仅服务端，进程内缓存，按名排除 `concept-pool.json`）。
-- `lib/concept-pool.ts`：概念池纯函数域（环境无关，两端共用，带测试）——`concept-data/concept-pool.json` 解析 / 序列化、create / rename / delete / assign（每股独占一个概念）、视图模型 + 代码 → 概念索引；读写与原子写在 `lib/server/concept-pool-data.ts`（仅服务端，写入口 `POST /api/concept-pool`）。
+- `lib/concept-pool.ts`：概念池纯函数域（环境无关，两端共用，带测试）——`concept-data/concept-pool.json` 解析 / 序列化、create / rename / delete / assign（每股独占一个概念）/ move（拖拽排序）、视图模型 + 代码 → 概念索引；读写与原子写在 `lib/server/concept-pool-data.ts`（仅服务端，写入口 `POST /api/concept-pool`）。
 - `lib/watchlist.ts`：自选收藏 localStorage 存取（行情中心 / 领涨看板共用）。
 - `lib/chart/`：环境无关的图表域逻辑（`ChartTerminal` 命令式控制器、`DataLoader`、分时状态机、纯函数及测试）。对 klinecharts 一律动态 `import()`，**禁止进入服务端模块图**。
 - `lib/server/`：仅服务端（`market-service` 数据源编排、`provider/tencent` 腾讯实现、`trading/` 模拟交易服务域【contract/registry/engine + local（node:sqlite 持久化），/simtrade 账务与回放会话权威结算】、`market-db/` 行情快照库只读访问与领涨看板计算 + `concepts.ts` 概念管理域（**唯一写入口**：短生命周期可写连接事务 + sort normalize，写后失效看板缓存；node:sqlite，dbdata/market.db）、TTLCache、限流、zod、pino），禁止被客户端引用。

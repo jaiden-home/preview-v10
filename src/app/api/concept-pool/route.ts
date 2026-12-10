@@ -7,7 +7,7 @@ import { conceptPoolSchema } from '@/lib/server/schemas'
 export const dynamic = 'force-dynamic'
 
 /**
- * 概念池写接口（概念卡片页顶部模块）：`POST { action: create | rename | delete | assign }`，
+ * 概念池写接口（概念卡片页顶部模块）：`POST { action: create | rename | delete | assign | move }`，
  * zod 校验 + 限流 → 纯函数计算 → 串行化 + 临时文件 rename 原子写回 `concept-data/concept-pool.json`。
  * `duplicate` / `invalid_file` → 409；`not_found` → 404；客户端写成功后 `router.refresh()` 拿新状态。
  */
