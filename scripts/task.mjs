@@ -16,6 +16,10 @@ const TASKS = {
     desc: '同步 日K线 → kline_daily（快照/日历=腾讯源，补数=新浪源；自动补漏跑交易日 + 当日实时/终值快照，任意时刻可跑，幂等；--status 查看数据完整性）',
     file: 'sync/kline-daily.mjs'
   },
+  'sync:concepts': {
+    desc: '按 concept-data/concept-pool.json 重建 概念体系 → concepts + stock_concepts（同名概念沿用大类，新概念归 --category；移除概念级联删 leader_events；之后需跑 sync:leaders --from 重算）',
+    file: 'sync/concepts.mjs'
+  },
   'sync:leaders': {
     desc: '计算 概念领涨事件 → leader_events（本地自算；默认增量，--from=YYYY-MM-DD 强制重算）',
     file: 'sync/leaders.mjs'
@@ -23,6 +27,10 @@ const TASKS = {
   maintain: {
     desc: '统一维护：kline-daily（自动补漏+当日快照）→ leaders（增量重算）；盘中跑用实时数据，收盘后重跑得终值',
     file: 'maintain.mjs'
+  },
+  'prune:stocks': {
+    desc: '删除退市股票 → stocks 行 + 外键级联（kline_daily / stock_concepts / leader_events）；--codes= 显式列表，默认演练，--write 执行',
+    file: 'prune-stocks.mjs'
   }
 }
 
