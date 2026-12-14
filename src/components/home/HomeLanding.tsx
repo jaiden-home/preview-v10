@@ -101,6 +101,40 @@ export default function HomeLanding() {
             <span className="home-card-title">{t('选股中心|Screener Center')}</span>
             <span className="home-card-desc">{t('概念热力与趋势领涨看板|Concept heatmap and trend leader board')}</span>
           </Link>
+          {/* 选股雷达入口：页面壳已就位、内容待规划，品牌蓝语义（§3.21） */}
+          <Link className="home-card radar" href="/radar">
+            <span className="home-card-head">
+              <span className="home-card-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <circle cx="12" cy="12" r="5" />
+                  <path d="M12 12l6.4-4.8" />
+                  <circle cx="15.5" cy="14.8" r="1.3" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <span className="home-card-arrow" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M9 5l7 7-7 7" />
+                </svg>
+              </span>
+            </span>
+            <span className="home-card-title">{t('选股雷达|Stock Radar')}</span>
+            <span className="home-card-desc">{t('内容规划中|Content in planning')}</span>
+          </Link>
           <Link className="home-card" href="/dashboard">
             <span className="home-card-head">
               <span className="home-card-icon" aria-hidden="true">

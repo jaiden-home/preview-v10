@@ -44,6 +44,7 @@ Next.js App Router 的应用根目录，包含全部页面路由与 BFF 接口�
 - `dashboard/`：行情看板页（原首页终端整体迁移，默认上证指数，服务端直出首屏行情与日 K；支持 `?symbol=` 深链，非法代码回退默认）。
 - `market/`：行情中心页（指数概览 + 官方板块榜 + 自选收藏，SSR 直供默认视图 + 客户端 15s 轮询）。
 - `screener/`：选股中心页（SSR 初载领涨看板，market.db 只读快照）。
+- `radar/`：选股雷达页（页面壳：品牌工具栏 + 空态「内容规划中」占位，静态、无数据依赖；UI_SPEC §3.21）。
 - `concepts/`：概念卡片页（服务端读仓库根 `concept-data/*.json` 数据集 → `?q=` 关键词 + 可重复 `?concept=` AND 筛选 + `?page=` 分页，每页 100（`CONCEPT_CARDS_PAGE_SIZE`），仅当前页卡片下发客户端；同读 `concept-data/concept-pool.json` 概念池下发（股票名由数据集索引补全）；UI_SPEC §3.19 / §3.20）。
 - `trade/`：模拟交易页（客户端虚拟账户 + BFF 行情轮询；支持 `?symbol=` 深链，优先于本地偏好，非法代码回退）。
 - `simtrade/`：极速模拟页（历史回放 + 虚拟时钟，账务由 `/api/sim/*` BFF 权威结算）。
@@ -52,14 +53,16 @@ Next.js App Router 的应用根目录，包含全部页面路由与 BFF 接口�
 
 ### src/components/
 
-React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading/` 模拟交易、`home/` 首页入口、`market/` 行情中心、`screener/` 选股中心、`concepts/` 概念卡片、`admin/` 管理）：
+React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading/` 模拟交易、`home/` 首页入口、`market/` 行情中心、`screener/` 选股中心、`radar/` 选股雷达、`concepts/` 概念卡片、`admin/` 管理）：
 
-- `home/HomeLanding.tsx`：首页入口页（行情中心 / 选股中心 / 行情看板 / 模拟交易 / 极速模拟 / 模拟设置 / 概念管理 / 概念卡片入口卡片，独立主题切换）。
+- `home/HomeLanding.tsx`：首页入口页（行情中心 / 选股中心 / 选股雷达 / 行情看板 / 模拟交易 / 极速模拟 / 模拟设置 / 概念管理 / 概念卡片入口卡片，独立主题切换）。
 
 - `market/MarketCenter.tsx`：行情中心主组件（指数概览 + 板块榜单 + 自选收藏；搜索下拉、星标、深链看板、15s 轮询内聚于此）。
 - `market/StarButton.tsx`：自选星标按钮（行情中心 / 领涨看板共用）。
 
 - `screener/ScreenCenter.tsx`：选股中心壳（数据截至徽标 + 刷新 + 主题开关）；`LeaderBoard.tsx` 领涨看板（总览卡 + 概念热力 + chips 联动）；`ConceptTreemap.tsx` 热力图封装（treemap-heatmap 库，四周期/放大/多选）；`LeaderTable.tsx` 领涨股表（18 列排序/筛选/搜索/口径说明）。
+
+- `radar/RadarCenter.tsx`：选股雷达页壳（/radar，UI_SPEC §3.21）：品牌工具栏 + 主题开关 + `.trade-empty`「内容规划中」占位；内容待重新规划。
 
 - `admin/ConceptAdmin.tsx`：概念管理页主组件（/admin/concepts，UI_SPEC §3.17）：统计带与工具行单卡 + 大类卡片网格（概念折叠面板，展开查看成分股（只读））+ 新增/编辑弹窗；写操作经 /api/admin/concepts。
 

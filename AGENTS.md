@@ -22,13 +22,14 @@ A 股行情预览 + 模拟交易的 Web 终端：Next.js 16（App Router，stand
 
 ## 代码结构（src/）
 
-- `app/`：路由层。`page.tsx` 首页（七张入口卡片）、`dashboard/` 行情看板页（原首页终端，默认上证指数，支持 `?symbol=` 深链）、`market/` 行情中心页（指数概览 + 板块榜 + 自选）、`screener/` 选股中心页（领涨看板，market.db 只读快照）、`concepts/` 概念卡片页（concept-data 一股一卡，服务端筛选分页；顶部概念池模块）、`trade/` 模拟交易页、`simtrade/` 极速模拟页、`admin/` 管理页（`simtrade/` 模拟设置、`concepts/` 概念管理）、`api/` BFF 十四接口（kline / timeshare / quote / search / market / screener-board / admin-concepts / concept-cards / concept-pool / sim-state / sim-orders / sim-session / sim-replay / healthz）、`globals.css` **唯一样式文件**。
+- `app/`：路由层。`page.tsx` 首页（十张入口卡片）、`dashboard/` 行情看板页（原首页终端，默认上证指数，支持 `?symbol=` 深链）、`market/` 行情中心页（指数概览 + 板块榜 + 自选）、`screener/` 选股中心页（领涨看板，market.db 只读快照）、`radar/` 选股雷达页（页面壳，内容待规划）、`concepts/` 概念卡片页（concept-data 一股一卡，服务端筛选分页；顶部概念池模块）、`trade/` 模拟交易页、`simtrade/` 极速模拟页、`strategy/` 策略模拟页、`admin/` 管理页（`simtrade/` 模拟设置、`concepts/` 概念管理）、`api/` BFF 接口（kline / timeshare / quote / search / market / screener-board / strategy / admin-concepts / concept-cards / concept-pool / sim-state / sim-orders / sim-session / sim-replay / healthz）、`globals.css` **唯一样式文件**。
 - `components/terminal/`：行情终端组件（`TradingTerminal` 及工具栏 / 信息表格 / 指标弹窗，图表生命周期统一在 `useChartTerminal`）。
 - `components/trading/`：模拟交易组件（`PaperTrading` / `TradeSummary` / `OrderPanel` / `PositionsTable` / `TradesTable`，`useNotice` + `TradeToast` 为 Toast 通知 hook 与双轨呈现组件）。
 - `components/home/`：首页入口组件（`HomeLanding`：行情中心 / 选股中心 / 看板 / 交易 / 极速模拟 / 模拟设置 / 概念管理七张入口卡片）。
 - `components/admin/`：管理页组件（`ConceptAdmin` 概念管理：概念/大类增删改 + 大类/概念拖拽排序（`move-category`/`move`）+ 折叠面板查看成分股 + 个股拖拽划转（`set-member`），经 /api/admin/concepts）。
 - `components/market/`：行情中心组件（`MarketCenter`：指数概览 + 板块榜单 + 自选收藏；`StarButton` 自选星标，与领涨看板共用）。
 - `components/screener/`：选股中心组件（`ScreenCenter` 页壳 / `LeaderBoard` 领涨看板 / `ConceptTreemap` 概念热力 / `LeaderTable` 领涨股表）。
+- `components/radar/`：选股雷达页壳（`RadarCenter`：品牌工具栏 + 主题开关 + 空态占位，内容待规划）。
 - `components/concepts/`：概念卡片页组件（`ConceptCards`：仓库根 `concept-data/*.json` 一股一卡，检索 / 概念筛选 / 分页落 URL，服务端筛选；`ConceptPoolPanel` / `PoolConceptCard` 顶部概念池：概念列表卡片展开看个股、新建 / 重命名 / 删除，卡片代码按钮下拉菜单把个股加入概念池（每股独占一个概念））。
 - `lib/screener/`：领涨看板视图类型域（环境无关，两端共用）——`types.ts` 看板元信息 + 概念热力 + 领涨股行视图模型（SSR 与 /api/screener/board 共用）。
 - `lib/concepts.ts`：概念管理视图类型域（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构（/admin/concepts 与 /api/admin/concepts 共用）。
