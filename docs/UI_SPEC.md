@@ -225,11 +225,11 @@
 
 ### 3.12 首页入口页（.home-page，v2.25）
 
-- 结构：`.home-page`（复用卡片化页面范式：`--page-tint` 画布）→ `.home-main`（唯一滚动容器，顶部 `.toolbar` 为首子元素随内容滚动（`align-self: stretch` 横向铺满，v2.56）；hero / 栅格经 auto 边距（hero `margin-top: auto` + 栅格 `margin-bottom: auto`）在工具栏之下的剩余空间垂直居中 + 水平居中，内容超高时 auto 归零自顶滚动，纵向 `gap: 18px`、`padding: 18px 12px`）→ `.home-hero`（Display-S `22/700` 标题 + Base 副文案，居中）+ `.home-grid`（三列等宽入口卡，`gap: 12px`、`max-width: 960px`；≤768px 转单列 `max-width: 360px` 窄幅、侧距 `8px`）。共八张卡：行情中心 / 量化选股 / 看板 / 交易 / 极速模拟 / 策略模拟 / 模拟设置 / 概念管理（3+3+2 三排，末排两张居左）。
+- 结构：`.home-page`（复用卡片化页面范式：`--page-tint` 画布）→ `.home-main`（唯一滚动容器，顶部 `.toolbar` 为首子元素随内容滚动（`align-self: stretch` 横向铺满，v2.56）；hero / 栅格经 auto 边距（hero `margin-top: auto` + 栅格 `margin-bottom: auto`）在工具栏之下的剩余空间垂直居中 + 水平居中，内容超高时 auto 归零自顶滚动，纵向 `gap: 18px`、`padding: 18px 12px`）→ `.home-hero`（Display-S `22/700` 标题 + Base 副文案，居中）+ `.home-grid`（三列等宽入口卡，`gap: 12px`、`max-width: 960px`；≤768px 转单列 `max-width: 360px` 窄幅、侧距 `8px`）。共十张卡：行情中心 / 量化选股 / 选股雷达 / 看板 / 交易 / 极速模拟 / 策略模拟 / 模拟设置 / 概念管理 / 概念卡片（3+3+3+1 四排，末排一张居左；v2.126 概念卡片、v2.134 选股雷达加入）。
 - 工具栏：品牌名 `.home-brand`（Title 级静态文本，非按钮）左锚点 + 主题开关推右；首页无图表，主题切换为独立实现（同款 `#app.dark` + `.theme-switching` 抑制过渡，不经 useChartTerminal）。
 - 入口卡 `.home-card`（整卡链接）：`.trade-card` 同款壳（`--tb-bg` + `1px --tb-border` + `--radius-lg` + `--shadow-card`，`padding: 16px 18px`、纵向 `gap: 8px`）；悬停描边换强调色 + 阴影升 `--shadow-pop`（仅 `border-color / box-shadow / color` 过渡）。
 - 卡内结构：头行 `.home-card-head`（左 `.home-card-icon` 40px 淡底圆角块 `--radius-md` + 内联 SVG 22px `stroke: currentColor`；右 `.home-card-arrow` 14px 次要色箭头，悬停随卡换强调色）→ 标题 Title `13/600` → 副文案 Secondary `11px` 次要色。
-- 语义色：行情看板卡 = 品牌蓝（icon `--tb-active` + `--tb-active-bg`）；模拟交易卡 = 买入红（icon `--up` + `--up-bg`，呼应 §0 买入动作色，绿不参与）；极速模拟卡 `.home-card.sim` 与模拟设置卡 `.home-card.settings` = 品牌蓝（复用默认 `.home-card` 语义色，时钟/齿轮图标，设置卡 → `/admin/simtrade`，§3.14）；行情中心卡 `.home-card.market` = 品牌蓝（榜单星标图标，→ `/market`，§3.15）；量化选股卡 `.home-card.screener` = 品牌蓝（筛选曲线图标，→ `/screener`，§3.16）；概念管理卡 `.home-card.concepts` = 品牌蓝（标签图标，→ `/admin/concepts`，§3.17）；各卡悬停描边/箭头随各自语义色。
+- 语义色：行情看板卡 = 品牌蓝（icon `--tb-active` + `--tb-active-bg`）；模拟交易卡 = 买入红（icon `--up` + `--up-bg`，呼应 §0 买入动作色，绿不参与）；极速模拟卡 `.home-card.sim` 与模拟设置卡 `.home-card.settings` = 品牌蓝（复用默认 `.home-card` 语义色，时钟/齿轮图标，设置卡 → `/admin/simtrade`，§3.14）；行情中心卡 `.home-card.market` = 品牌蓝（榜单星标图标，→ `/market`，§3.15）；量化选股卡 `.home-card.screener` = 品牌蓝（筛选曲线图标，→ `/screener`，§3.16）；选股雷达卡 `.home-card.radar` = 品牌蓝（同心圆 + 扫描线雷达图标，→ `/radar`，§3.21，v2.134）；概念管理卡 `.home-card.concepts` = 品牌蓝（标签图标，→ `/admin/concepts`，§3.17）；各卡悬停描边/箭头随各自语义色。
 
 ### 3.13 极速模拟页（/simtrade，v2.27~v2.48）
 
@@ -340,6 +340,18 @@ A‴ 策略模拟交易（market.db 只读快照回放）：**入口 = 首页「
 - **cc-code 概念菜单 `.cc-menu`**（§3.19，`useDismiss` 外点 / Esc 关闭）：代码下方 4px 左对齐弹层（`--dropdown-bg` / `--tb-border` / `--radius-md` / `--shadow-pop`，z-index 100，宽 180~260px）= 标题「加入概念池」+ 全部概念项 `.cc-menu-item`（`role="menuitem"`，28px 行高：名称 + 右侧等宽加粗数量 `b`；当前关联项 `.on` 品牌蓝，点击 = 关闭不请求）+「+ 新建概念…」（切换为与菜单项等高的 `.cc-add-input`，回车 = 先 create 再 assign 两步串行，任一步失败留在菜单提示）；已关联时追加分隔线 `.cc-menu-sep` + 红色「取消关联「X」」`.cc-menu-detach`（`--up` 字，悬停 `--up-bg`）。请求中菜单项全部 `disabled`；错误在菜单底部 `.cc-add-error`。
 - **空态**：池为空时 `.cp-empty`「还没有概念，点「新建概念」创建」；菜单内对应「还没有概念」。
 - **文案与动效**：全部 `t('中文|English')`；图标内联 SVG；过渡统一 `0.2s ease`（颜色 / 边框 / 阴影 / chevron transform）。
+
+### 3.21 选股雷达页（/radar，v2.134）
+
+按单一交易日扫描全市场启用股的触发信号（**入口 = 首页「选股雷达」卡（`.home-card.radar`，§3.12）**）。数据 = market.db 只读快照（同选股中心 / 策略页）；口径 = **当前执行策略版本**（`lib/server/market-db/strategy.ts` 注册表末位）：B 点 = `lib/trading/signal` 的 B/S 成对买入信号（策略窗口内与策略页同一预热起点 → 同一配对态；起始日前的历史日自 1 年回看窗口起点配对）；**策略候选** = B 点 + 当日涨幅落在版本涨幅带 `(pctLo, pctHi)` + 所属概念在日榜前 `walkN` 且周榜连升（概念榜单 / 连升口径镜像策略页 `rankAt / riseInfoOf`，冒烟测试交叉校验）；**半年新高** = 当日最高价严格高于前 120 根日 K 全部最高价；**涨停** = 与昨收比达板别上限（主板 10% / 创业板·科创板 20%，容差 0.05）。视图类型 `lib/radar/types.ts`、逐股扫描与行筛选排序纯函数 `lib/radar/radar.ts`（带测试）、服务端计算 `lib/server/market-db/radar.ts`（最新日 5min / 历史日 24h 进程缓存，冷算约 3s）。
+
+- **页面骨架**：复用 `.screener-page / .screener-scroll / .screener-main / .screen-tabs-row`（§3.16 同款）；工具栏 = 品牌「选股雷达」+ 主题开关（独立实现同首页）；`.screen-meta` 内为**日期回溯控件**：`‹` 上一交易日 / 原生 `<input type="date" class="radar-date num">`（`max` = 库内最新日，`color-scheme` 随 `#app.dark` 切原生控件配色；选择非交易日 → 行内 `.radar-date-error` 语义红提示「所选日期非交易日」，保留当前数据）/ `›` 下一交易日（两端无数据禁用）+「回到最新」（回溯态出现）+ 口径徽章 `.screen-date-badge`（当前版本号，`title` = 版本说明）+「刷新」（仅最新日，`?refresh=1` 绕缓存重算）。`?date=` 深链回溯（`replaceState` 同步，最新日省略参数；SSR 首载识别，格式非法忽略回退最新日、非交易日回退最新日并提示）。
+- **数据总览**：`.trade-card.screen-overview` 六格统计带（复用 `.screen-stat`：扫描股票 / B 点 / 半年新高 / 涨停 / 策略候选 / 命中合计）。
+- **信号扫描卡 `.screen-leaders.radar-leaders`**（§3.16 同款卡壳）：卡头 = 标题 + 命中数胶囊 `.screen-hit-count`（筛选后 / 全量）+ 口径一句话副文案；筛选条 `.screen-filters` = 信号类型分段 `.period-group`（全部 / 策略候选 / B点 / 新高 / 涨停，`aria-pressed`，B 点筛选含候选）+ 搜索框 `.screen-search`（代码 / 名称 / 概念 / 大类子串）+「清除筛选」；宽表 `.trade-table-wrap.screen-leaders-wrap` 8 列（信号 / 标的 / 概念 / 日榜 / 周榜连升 / 收盘 / 涨幅 / 均线比），表头三态排序 `.screen-sortable`（日榜首击升序、涨幅 / 均线比首击降序 → 反向 → 默认；默认序 = 信号强度 候选 → B 点 → 新高 → 仅涨停，再涨幅降序），null 恒排末尾；标的列 `.cell-symbol` 深链 `/dashboard?symbol=`；日榜名次在走查深度内 `--tb-active`；周榜连升 = 中性描边标签 `.radar-tag.rising` + 排名链（等宽）；收盘创半年新高红色高亮；口径说明 `.screen-caliber` 三组横排。
+- **信号标签 `.radar-tag`**（10px/600，`--radius-sm`；展示序 候选 → B 点 → 新高 → 涨停）：策略候选 = **买入红实底 + `--on-solid` 白字**（§0 买入动作色，最强信号）；B 点 = `--up` 字 + `--up-bg` 淡底；新高 = `--tb-warm` 字 + `--tb-warm-bg` 淡底；涨停 / 连升 = 中性描边（`--tb-text-sub` 字 + `--tb-border`）。
+- **空态**：库未就绪 / 加载失败 → `.trade-card` 内 `.trade-empty`（雷达同心圆内联 SVG + 「重试」）；当日无任何信号 / 筛选无命中 → 卡内 `.trade-empty` 主副文案。
+- **移动端（≤768px）**：日期输入 `flex: 1 1 140px` 铺满首行；宽表隐藏转 `.market-list` 票据（复用 `.market-item.market-watch-item`：左身份栈 名称 + 代码 · 概念，右行情栈 收盘 / 涨跌幅）+ 脚行 `.radar-item-foot`（信号标签左 + 元信息右：日榜 #名次 · 连升 · MA 均线比）。
+- **文案与动效**：全部 `t('中文|English')`；图标内联 SVG（导航 chevron / 空态雷达）；过渡统一 `0.2s ease`。
 
 ## 4. 响应式断点
 
@@ -498,6 +510,7 @@ A‴ 策略模拟交易（market.db 只读快照回放）：**入口 = 首页「
 | v2.131 | **概念卡片排序（§3.19）**：个股卡片栅格中已加入概念池的个股整体排到末尾（两组内部保持代码升序），服务端在筛选之后、分页之前执行（`sortConceptCardsByPool`，带测试），关联股因此落在靠后的页；纯排序调整，不改筛选 / 分页口径 |
 | v2.132 | **概念池筛选（§3.19 / §3.20）**：概念池概念卡新增漏斗按钮 `.cp-filter`——点击后下方卡片只看该概念成分股（`?pool=` 单选，服务端 `filterConceptCardsByPool` 与关键词 / 概念 AND 叠加，带测试；分页链接携带）；选中态卡片 `.filtered` 品牌蓝描边 + 漏斗实底 `.on`，检索条上方「概念池 · X」胶囊可取消，「重置筛选」一并清除 |
 | v2.133 | **概念池拖拽排序（§3.20）**：概念卡整卡可拖（HTML5 DnD，同 /admin/concepts）——目标卡前 / 后插入（多列按左右半区、≤768px 单列按上下半区），落点指示线 `.drag-before` / `.drag-after`（2px `--tb-active` 内嵌，移动端转上下缘）；`POST /api/concept-pool { action: 'move', name, index }` → `moveConcept` 纯函数（位置不变不写盘，带测试）；顺序即 `concept-pool.json` 数组顺序，概念池面板随刷新同步（个股卡片「加入概念池」菜单仍按倒序展示） |
+| v2.134 | **选股雷达页（§3.21）**：新增 `/radar`——按单一交易日扫描全市场启用股的触发信号：B 点（当前执行策略版本的 B/S 成对口径，策略窗口内与策略页同一配对态）/ 策略候选（B 点 + 版本涨幅带 + 所属概念日榜前 walkN 且周榜连升，概念榜单镜像策略页）/ 半年新高（120 根）/ 涨停（板别上限容差 0.05）；**日期回溯**：工具栏 `‹` 原生 date 输入 `›`（max = 最新日，非交易日行内提示）+「回到最新」+ 版本口径徽章，`?date=` 深链；统计带六格 + 信号分段筛选 / 搜索 / 三态排序宽表（移动端票据列表）+ 口径说明；信号标签语义：候选 = 买入红实底、B 点 = 红淡底、新高 = 暖琥珀淡底、涨停 / 连升 = 中性描边。新增 `GET /api/radar?date=`（最新日 5min / 历史日 24h 缓存）、`lib/radar/`（类型 + 纯函数带测试）、`lib/server/market-db/radar.ts`（真库冒烟含策略页候选交叉校验）；首页第十张入口卡 `.home-card.radar`（§3.12 卡数 8 → 10 同步更正）；边缘 404 白名单加 `radar` |
 
 ## 7. AI 交付前检查清单
 
