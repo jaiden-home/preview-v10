@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { memo, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocale } from '@/components/terminal/useLocale'
 import { guessCnMarket } from '@/lib/chart/utils'
 import { boardOf, type CardBoard } from '@/lib/concept-cards'
@@ -53,12 +53,62 @@ const sparkOf = (
 
 type Translate = (s: string) => string
 
-/** 成员票据：身份 · 迷你分时（悬停显示分钟时间 / 涨跌幅 / 分钟价）· 现价 + 涨跌幅徽章 · 元信息；整卡深链 */
+/** 复制文本：优先 Clipboard API，失败或不可用时退回隐藏 textarea + execCommand */
+const copyText = async (text: string): Promise<boolean> => {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // 落到 execCommand 兜底
+  }
+  try {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(area)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+/** 成员票据：身份（代码点击复制）· 迷你分时（悬停显示分钟时间 / 涨跌幅 / 分钟价）· 现价 + 涨跌幅徽章 · 元信息；整卡深链 */
 const TwinTicket = memo(function TwinTicket({ m, t }: { m: TwinMemberCurve; t: Translate }) {
   const [hover, setHover] = useState<number | null>(null)
+  const [copied, setCopied] = useState(false)
+  const copyTimer = useRef<number | null>(null)
   const spark = useMemo(() => sparkOf(m.s), [m.s])
   const board = boardOf(m.code)
   const up = m.close >= 0
+  useEffect(
+    () => () => {
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current)
+    },
+    []
+  )
+  /** 点击 / 回车 / 空格复制代码：阻止冒泡与默认行为，避免触发整卡深链 */
+  const copyCode = (event: React.MouseEvent | React.KeyboardEvent): void => {
+    if ('key' in event && event.key !== 'Enter' && event.key !== ' ') {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    void copyText(m.code).then((ok) => {
+      if (!ok) {
+        return
+      }
+      setCopied(true)
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current)
+      copyTimer.current = window.setTimeout(() => setCopied(false), 1200)
+    })
+  }
   /** 指针横移 → 最近分钟下标（viewBox 120 宽等比换算） */
   const onSparkMove = (event: React.PointerEvent<SVGSVGElement>): void => {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -82,7 +132,17 @@ const TwinTicket = memo(function TwinTicket({ m, t }: { m: TwinMemberCurve; t: T
         <span className="radar-twin-name">{m.name}</span>
         <span className="radar-twin-sub">
           <span className={`cc-board cc-board-${board}`}>{t(BOARD_LABEL[board])}</span>
-          <span className="num radar-twin-code">{m.code}</span>
+          <span
+            className={`num radar-twin-code${copied ? ' copied' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-label={t(`复制代码 ${m.code}|Copy code ${m.code}`)}
+            title={t('点击复制代码|Click to copy code')}
+            onClick={copyCode}
+            onKeyDown={copyCode}
+          >
+            {copied ? t('已复制|Copied') : m.code}
+          </span>
         </span>
       </div>
       <div className="radar-twin-spark-wrap">

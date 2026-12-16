@@ -5898,10 +5898,28 @@ body {
   gap: 8px;
 }
 
+/* 代码：点击复制（role=button）；悬停 / 聚焦品牌蓝 + 浅底，复制成功后 1.2s 内文字变「已复制」并保持品牌蓝 */
 #app .radar-twin-code {
+  padding: 1px 4px;
+  margin-left: -4px;
   font-size: 11px;
   line-height: 16px;
   color: var(--tb-text-sub);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+#app .radar-twin-code:hover,
+#app .radar-twin-code:focus-visible {
+  color: var(--tb-active);
+  background-color: var(--tb-bg);
+}
+
+#app .radar-twin-code.copied {
+  color: var(--tb-active);
 }
 
 /* 迷你分时容器：固定 128×48 占住网格列，悬停十字线 / 分钟提示相对它定位 */
