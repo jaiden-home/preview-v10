@@ -50,6 +50,10 @@ interface DateRow {
 /** 一次聚类计算（按 scope 缓存；rows 保留曲线供按组装配） */
 export interface TwinsComputation {
   date: string
+  /** 库内最新分时交易日（无论是否回溯都带上，供日期选择器 max 与「回到最新」） */
+  latestDate: string
+  /** 库内最早分时交易日（日期选择器 min） */
+  earliestDate: string
   /** true = 收盘终值；false = 盘中快照 */
   final: boolean
   scope: TwinScope
@@ -80,6 +84,10 @@ export const loadTwins = (db: DatabaseSync, scope: TwinScope, date?: string | nu
   if (dateRow == null || dateRow.d == null || dateRow.n === 0) {
     return null
   }
+  const range = db.prepare('SELECT MIN(trade_date) lo, MAX(trade_date) hi FROM timeshare_daily').get() as
+    { lo: string | null; hi: string | null } | undefined
+  const latestDate = range?.hi ?? dateRow.d
+  const earliestDate = range?.lo ?? dateRow.d
   const rows = db
     .prepare(
       `SELECT t.code, s.name, t.prev_close, t.bars,
@@ -128,6 +136,8 @@ export const loadTwins = (db: DatabaseSync, scope: TwinScope, date?: string | nu
   }
   return {
     date: dateRow.d,
+    latestDate,
+    earliestDate,
     final: (dateRow.f ?? 0) >= dateRow.n,
     scope,
     rules: TWIN_CLUSTER_RULES,
@@ -144,6 +154,8 @@ export const buildTwinsView = (comp: TwinsComputation, groupIndex: number): Rada
   return {
     ...result,
     date: comp.date,
+    latestDate: comp.latestDate,
+    earliestDate: comp.earliestDate,
     final: comp.final,
     scope: comp.scope,
     thresholds: TWIN_RULES,

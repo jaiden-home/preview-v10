@@ -45,7 +45,7 @@ Next.js App Router 的应用根目录，包含全部页面路由与 BFF 接口�
 - `dashboard/`：行情看板页（原首页终端整体迁移，默认上证指数，服务端直出首屏行情与日 K；支持 `?symbol=` 深链，非法代码回退默认）。
 - `market/`：行情中心页（指数概览 + 官方板块榜 + 自选收藏，SSR 直供默认视图 + 客户端 15s 轮询）。
 - `screener/`：选股中心页（SSR 初载领涨看板，market.db 只读快照）。
-- `radar/`：选股雷达页（SSR 初载走势趋同分组看板：本地分时数据 timeshare_daily 只读，把个股按走势相似度自动分组、走势相同归一组；UI_SPEC §3.21）。
+- `radar/`：选股雷达页（SSR 初载走势趋同分组看板 + 时间回溯（默认最新日，`?date=` 回溯已落库交易日）：本地分时数据 timeshare_daily 只读，把个股按走势相似度自动分组、走势相同归一组；UI_SPEC §3.21）。
 - `concepts/`：概念卡片页（服务端读仓库根 `concept-data/*.json` 数据集 → `?q=` 关键词 + 可重复 `?concept=` AND 筛选 + `?page=` 分页，每页 100（`CONCEPT_CARDS_PAGE_SIZE`），仅当前页卡片下发客户端；同读 `concept-data/concept-pool.json` 概念池下发（股票名由数据集索引补全）；UI_SPEC §3.19 / §3.20）。
 - `trade/`：模拟交易页（客户端虚拟账户 + BFF 行情轮询；支持 `?symbol=` 深链，优先于本地偏好，非法代码回退）。
 - `simtrade/`：极速模拟页（历史回放 + 虚拟时钟，账务由 `/api/sim/*` BFF 权威结算）。
@@ -63,7 +63,7 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
 
 - `screener/ScreenCenter.tsx`：选股中心壳（数据截至徽标 + 刷新 + 主题开关）；`LeaderBoard.tsx` 领涨看板（总览卡 + 概念热力 + chips 联动）；`ConceptTreemap.tsx` 热力图封装（treemap-heatmap 库，四周期/放大/多选）；`LeaderTable.tsx` 领涨股表（18 列排序/筛选/搜索/口径说明）。
 
-- `radar/RadarCenter.tsx`：选股雷达页壳（/radar，UI_SPEC §3.21）：品牌工具栏 + 范围分段 + 分时日期徽标 + 刷新 + 缺数据引导空态；`TwinsBoard.tsx` 走势趋同分组看板（统计带 + 组切换 chips + 选中组分钟曲线叠加图十字光标读数 + 成员票据网格）。
+- `radar/RadarCenter.tsx`：选股雷达页壳（/radar，UI_SPEC §3.21）：品牌工具栏 + 范围分段 + 分时日期徽标 + 刷新 + 缺数据引导空态；`TwinsBoard.tsx` 走势趋同分组看板（统计带 + 组切换网格卡片（概念标签全量平铺）+ 选中组分钟曲线叠加图十字光标读数 + 成员票据网格）。
 
 - `admin/ConceptAdmin.tsx`：概念管理页主组件（/admin/concepts，UI_SPEC §3.17）：统计带与工具行单卡 + 大类卡片网格（概念折叠面板，展开查看成分股（只读））+ 新增/编辑弹窗；写操作经 /api/admin/concepts。
 
@@ -127,6 +127,7 @@ market.db 数据维护任务系统（node:sqlite 直连，应用侧只读、写�
 - `sync/leaders.mjs`：`leader_events` 领涨事件本地自算（kline_daily + stock_concepts + stocks，零外部请求；默认增量，`--from=YYYY-MM-DD` 强制重算）。
 - `maintain.mjs`：统一维护入口（顺序执行 kline-daily → timeshare → leaders 三同步；数据完整性以 `final_through` 口径落 `scripts/task_runs.json`——盘中跑为快照，收盘后重跑覆盖终值）。
 - `prune-stocks.mjs`：删除退市股票（`--codes=` 显式列表，退市无法从库内稳定自证；默认演练只打印目标与级联规模，`--write` 单事务删除并外键级联 kline_daily / stock_concepts / leader_events；启用中的股票拒绝删除；不碰概念池）。
+- `sync/kline-history.mjs`（`sync:kline-history`）：为指定板块 / 股票补全全历史日K并启用——`--board=star` 默认、`--codes=` 显式、`--dry` 演练；新浪全历史日K只写库内尚无的日期行（幂等、不覆盖既有行），ST 固定不动；2026-12-16 用于放开科创板（605 只）；之后跑 `sync:timeshare`（补最近 5 日分时）→ `sync:leaders --from=1990-12-19`（重算领涨事件）→ 刷新看板缓存。
 
 ## tests/
 

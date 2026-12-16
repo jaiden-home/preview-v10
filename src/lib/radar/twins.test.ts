@@ -23,13 +23,20 @@ const T = AXIS.length
 /** 基准形状：早盘下探到 −4，午后拉到 +5（振幅 9，收盘上涨，异动达标） */
 const baseShape = (i: number): number => (i < 121 ? (-4 * i) / 121 : -4 + (9 * (i - 121)) / (T - 122))
 
-const makeRow = (code: string, scale: number, offset = 0, volRatio: number | null = null, noise = 0): TwinCandidate => {
+const makeRow = (
+  code: string,
+  scale: number,
+  offset = 0,
+  volRatio: number | null = null,
+  noise = 0,
+  concept: string | null = null
+): TwinCandidate => {
   const s = new Float64Array(T)
   for (let i = 0; i < T; i++) s[i] = baseShape(i) * scale + offset + noise * Math.sin(i * 0.7)
   return {
     code,
     name: code,
-    concept: null,
+    concept,
     volRatio,
     prevClose: 10,
     s,
@@ -213,10 +220,12 @@ describe('clusterTwins', () => {
 
 describe('computeTwins', () => {
   const rows: TwinCandidate[] = [
-    // A 组：同形状、振幅 ~9、带微小噪声（涨幅 5.0 ~ 5.25）
-    ...Array.from({ length: 6 }, (_, k) => makeRow(`A${k}`, 1 + 0.01 * k, 0, null, 0.05)),
+    // A 组：同形状、振幅 ~9、带微小噪声（涨幅 5.0 ~ 5.25）；概念：5 只机器人部件 + 1 只精密制造
+    ...Array.from({ length: 6 }, (_, k) =>
+      makeRow(`A${k}`, 1 + 0.01 * k, 0, null, 0.05, k === 5 ? '精密制造' : '机器人部件')
+    ),
     // B 组：同形状但振幅 ×1.8（相关 ≈ 1，振幅比 ≈ 0.56 → 与 A 组互不并入）；涨幅 ~9 → 排在 A 组前
-    ...Array.from({ length: 3 }, (_, k) => makeRow(`B${k}`, 1.8 + 0.01 * k, 0, null, 0.05)),
+    ...Array.from({ length: 3 }, (_, k) => makeRow(`B${k}`, 1.8 + 0.01 * k, 0, null, 0.05, '液冷服务器')),
     // C 组：同形状但整体下移 6（close ≈ −1，下跌异动）→ 仅 abnormal-down / all 范围入池
     makeRow('C0', 1, -6),
     makeRow('C1', 1.01, -6),
@@ -258,6 +267,12 @@ describe('computeTwins', () => {
     expect(result!.groups[1]!.corr).toBeGreaterThan(0.98)
     expect(result!.groups[1]!.ampMax - result!.groups[1]!.ampMin).toBeLessThan(1)
     expect(result!.groups[1]!.upCount).toBe(6)
+    // 概念分布：按只数降序（A 组 5 机器人部件 + 1 精密制造；B 组全为液冷服务器）
+    expect(result!.groups[1]!.concepts).toEqual([
+      { name: '机器人部件', count: 5 },
+      { name: '精密制造', count: 1 }
+    ])
+    expect(result!.groups[0]!.concepts).toEqual([{ name: '液冷服务器', count: 3 }])
     // 现价 = 昨收 10 × (1 + 涨幅)
     const a0 = result!.groups[1]!.members.find((m) => m.code === 'A0')
     expect(a0?.close).toBeCloseTo(5, 1)

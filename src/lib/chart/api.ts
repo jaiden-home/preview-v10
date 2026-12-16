@@ -95,6 +95,8 @@ export interface TwinsQuery {
   scope: TwinScope
   /** 选中组下标 */
   group: number
+  /** 回溯交易日（缺省 = 库内最新） */
+  date?: string
   refresh?: boolean
 }
 
@@ -102,6 +104,9 @@ export interface TwinsQuery {
 export const fetchTwinsRequest = async (q: TwinsQuery): Promise<TwinsFetchResult> => {
   try {
     const params = new URLSearchParams({ scope: q.scope, group: String(q.group) })
+    if (q.date) {
+      params.set('date', q.date)
+    }
     if (q.refresh) {
       params.set('refresh', '1')
     }

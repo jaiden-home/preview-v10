@@ -216,7 +216,7 @@ interface Props {
   onSelectGroup: (index: number) => void
 }
 
-/** 选股雷达 · 走势趋同分组：统计带 + 组切换 chips + 选中组分钟曲线叠加图（十字光标取值）+ 成员票据 */
+/** 选股雷达 · 走势趋同分组：统计带 + 组切换网格卡片（概念标签全量平铺）+ 选中组分钟曲线叠加图（十字光标取值）+ 成员票据 */
 export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
   const { t } = useLocale()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
@@ -366,28 +366,50 @@ export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
             {group
               ? t(
                   `趋同组 #${selected.index + 1} · ${group.size} 只 · 均分 ${group.score.toFixed(3)}|Group #${selected.index + 1} · ${group.size} stocks · score ${group.score.toFixed(3)}`
-                ) + (group.limitCount === group.size ? t(' · 涨停形态| · limit-up') : '')
+                ) +
+                (group.limitCount === group.size ? t(' · 涨停形态| · limit-up') : '') +
+                (group.concepts[0]
+                  ? t(
+                      ` · ${group.concepts[0].name}${group.concepts[0].count < group.size ? ` ${group.concepts[0].count}/${group.size}` : ''}| · ${group.concepts[0].name}${group.concepts[0].count < group.size ? ` ${group.concepts[0].count}/${group.size}` : ''}`
+                    )
+                  : '')
               : t('走势趋同分组|Trend twin groups')}
           </h2>
           <span className="radar-twins-caliber">{caliber}</span>
         </div>
 
         {groups.length > 0 ? (
-          <div className="radar-group-chips" role="tablist" aria-label={t('切换趋同组|Switch group')}>
+          <div className="radar-group-grid" role="tablist" aria-label={t('切换趋同组|Switch group')}>
             {groups.map((g, i) => (
               <button
                 key={i}
                 type="button"
                 role="tab"
                 aria-selected={i === selected.index}
-                className={`radar-group-chip${i === selected.index ? ' active' : ''}`}
+                className={`radar-group-card${i === selected.index ? ' active' : ''}`}
                 onClick={() => onSelectGroup(i)}
               >
-                <span className="radar-group-chip-id num">#{i + 1}</span>
-                {g.limitCount === g.size ? <span className="radar-limit-tag">{t('涨停|Limit')}</span> : null}
-                <span className="num">{t(`${g.size} 只|${g.size}`)}</span>
-                <span className="num radar-group-chip-score">{g.score.toFixed(3)}</span>
-                <span className={`num radar-group-chip-close ${pnlClass(g.avgClose)}`}>{pct(g.avgClose)}</span>
+                <span className="radar-group-card-head">
+                  <span className="radar-group-card-id num">#{i + 1}</span>
+                  <span className="num">{t(`${g.size} 只|${g.size}`)}</span>
+                  {g.limitCount === g.size ? <span className="radar-limit-tag">{t('涨停|Limit')}</span> : null}
+                  <span className={`radar-group-card-close num ${pnlClass(g.avgClose)}`}>{pct(g.avgClose)}</span>
+                </span>
+                <span className="radar-group-card-meta num">
+                  {t('均分|Score')} {g.score.toFixed(3)} · {t('相关|Corr')} {g.corr.toFixed(3)} · {t('振幅|Amp')}{' '}
+                  {g.ampMin.toFixed(1)}~{g.ampMax.toFixed(1)}%
+                </span>
+                {/* 概念标签（一股一概念）：全部概念按只数降序平铺；全组同概念只显示名称 */}
+                {g.concepts.length > 0 ? (
+                  <span className="radar-group-card-concepts">
+                    {g.concepts.map((c) => (
+                      <span key={c.name} className="radar-group-concept-tag">
+                        {c.name}
+                        {c.count < g.size ? <span className="num"> {c.count}</span> : null}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>

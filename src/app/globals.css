@@ -5648,28 +5648,9 @@ body {
   color: var(--tb-text-sub);
 }
 
-/* 切范围 / 切门槛 / 刷新在途：旧看板降透明度保留，避免闪空 */
-#app .radar-board-pending {
-  opacity: 0.55;
-  transition: opacity 0.2s ease;
-}
-
-/* 趋同组切换 chips（role=tablist）：#序号 · 只数 · 均分 · 均收盘；选中 = 品牌蓝实底白字 */
-#app .radar-group-chips {
-  display: flex;
-  flex: none;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-#app .radar-group-chip {
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
+/* 时间回溯：原生日期输入，与日期徽标同档（11px 等宽、tb-hover 底）；深色主题由 color-scheme 跟随原生控件 */
+#app .radar-date-input {
+  padding: 3px 8px;
   font-size: 11px;
   line-height: 16px;
   color: var(--tb-text);
@@ -5677,27 +5658,95 @@ body {
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease,
-    color 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 
-#app .radar-group-chip:hover,
-#app .radar-group-chip:focus-visible {
+#app .radar-date-input:hover,
+#app .radar-date-input:focus-visible {
   border-color: var(--tb-active);
 }
 
-#app .radar-group-chip-id {
+#app .radar-date-input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#app .radar-date-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+#app.dark .radar-date-input {
+  color-scheme: dark;
+}
+
+/* 切范围 / 切门槛 / 刷新在途：旧看板降透明度保留，避免闪空 */
+#app .radar-board-pending {
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+/* 趋同组切换网格卡片（role=tablist，auto-fill ≥ 240px）：头行（#序号 · 只数 · 涨停标 · 均收盘）+ 均分 / 相关 / 振幅 + 全部概念标签平铺；选中 = 品牌蓝描边 + 淡底（卡内红涨绿跌保持可读） */
+#app .radar-group-grid {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#app .radar-group-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--tb-text);
+  text-align: left;
+  background-color: var(--tb-hover);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+#app .radar-group-card:hover,
+#app .radar-group-card:focus-visible {
+  border-color: var(--tb-active);
+}
+
+#app .radar-group-card.active,
+#app .radar-group-card.active:hover {
+  background-color: var(--tb-active-bg);
+  border-color: var(--tb-active);
+}
+
+#app .radar-group-card-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+#app .radar-group-card-id {
   font-weight: 600;
   color: var(--tb-text-sub);
 }
 
-#app .radar-group-chip-score {
-  color: var(--tb-text-sub);
+/* 均收盘涨跌幅贴右放大；红涨绿跌沿用全局 .up / .down */
+#app .radar-group-card-close {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-/* 涨停形态组标记（封板族）：红涨语义色；选中实底内改用白字 */
+/* 涨停形态组标记（封板族）：红涨语义色 */
 #app .radar-limit-tag {
   padding: 0 6px;
   font-size: 10px;
@@ -5708,30 +5757,31 @@ body {
   border-radius: var(--radius-sm);
 }
 
-#app .radar-group-chip .up {
-  color: var(--up);
+#app .radar-group-card-meta {
+  color: var(--tb-text-sub);
 }
 
-#app .radar-group-chip .down {
-  color: var(--down);
+/* 概念标签（一股一概念）：全部概念按只数降序平铺换行；超长名称省略 */
+#app .radar-group-card-concepts {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
-#app .radar-group-chip.active,
-#app .radar-group-chip.active:hover {
-  color: var(--on-solid);
-  background-color: var(--tb-active);
-  border-color: var(--tb-active);
-}
-
-#app .radar-group-chip.active .radar-group-chip-id,
-#app .radar-group-chip.active .radar-group-chip-score,
-#app .radar-group-chip.active .radar-group-chip-close {
-  color: var(--on-solid);
-}
-
-#app .radar-group-chip.active .radar-limit-tag {
-  color: var(--on-solid);
-  border-color: var(--on-solid);
+#app .radar-group-concept-tag {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 6px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--tb-text-sub);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background-color: var(--tb-bg);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--radius-sm);
 }
 
 /* 卡头：标题 + 命中数胶囊 + 口径说明（窄屏换行，口径右对齐贴齐内容区） */

@@ -48,6 +48,8 @@ describe.skipIf(!existsSync(resolve(process.cwd(), 'dbdata/market.db')))('loadTw
           const view = buildTwinsView(comp, 0)
           expect(view.selected.index).toBe(0)
           expect(view.selected.members).toHaveLength(result.groups[0]!.size)
+          expect(view.latestDate >= view.date).toBe(true)
+          expect(view.earliestDate <= view.date).toBe(true)
           for (const m of view.selected.members) {
             expect(m.s).toHaveLength(result.length)
           }

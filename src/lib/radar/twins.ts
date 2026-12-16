@@ -649,8 +649,26 @@ export interface TwinCluster {
   upCount: number
   /** 收盘封板成员数（主板 ≥ 9.8%、双创 ≥ 19.8%、北交所 ≥ 29.8%）；= size 即「涨停形态」组 */
   limitCount: number
+  /** 成员概念分布（一股一概念；按只数降序，同数按名称；无概念的成员不计） */
+  concepts: TwinConceptCount[]
   /** 成员按涨幅降序（同幅按组内得分） */
   members: TwinMember[]
+}
+
+export interface TwinConceptCount {
+  name: string
+  count: number
+}
+
+/** 成员概念计数：按只数降序、同数按名称排序 */
+export const countConcepts = (members: TwinMember[]): TwinConceptCount[] => {
+  const counts = new Map<string, number>()
+  for (const m of members) {
+    if (m.concept != null) counts.set(m.concept, (counts.get(m.concept) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
 
 /** 封板判定：按板块涨停幅度（主板 10% / 双创 20% / 北交所 30%）留 0.2% 容差 */
@@ -806,6 +824,7 @@ export const computeTwins = (
       avgClose: round(list.reduce((acc, m) => acc + m.close, 0) / Math.max(1, list.length), 2),
       upCount: list.filter((m) => m.close > 0).length,
       limitCount: list.filter((m) => isLimitUp(m.code, m.close)).length,
+      concepts: countConcepts(list),
       members: list
     }
   }
@@ -854,7 +873,12 @@ export const clusterCurves = (rows: TwinCandidate[], length: number, cluster: Tw
 
 /** /api/radar 与 SSR 共用的视图模型：meta + 全部组摘要（无曲线）+ 选中组曲线 */
 export interface RadarTwinsView extends TwinClusterResult {
+  /** 交易日 YYYY-MM-DD（回溯时为所选日） */
   date: string
+  /** 库内最新分时交易日（日期选择器的 max；回溯态「回到最新」目标） */
+  latestDate: string
+  /** 库内最早分时交易日（日期选择器的 min） */
+  earliestDate: string
   /** true = 收盘终值；false = 盘中快照 */
   final: boolean
   scope: TwinScope

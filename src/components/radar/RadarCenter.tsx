@@ -21,11 +21,13 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
   const [switching, setSwitching] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** 回溯交易日（null = 库内最新）；与 view.date 可能短暂不一致（在途 / 所选日无数据时回退） */
+  const [date, setDate] = useState<string | null>(null)
   const seq = useRef(0)
 
-  /** 统一加载：仅采纳最后一次请求（防切组/切范围竞态）；请求在途期间保留旧看板 */
+  /** 统一加载：仅采纳最后一次请求（防切组/切范围/切日期竞态）；请求在途期间保留旧看板；cur = 发起时的看板（失败回退日期用） */
   const load = useCallback(
-    async (q: { scope: TwinScope; group: number; refresh?: boolean }) => {
+    async (q: { scope: TwinScope; group: number; date?: string; refresh?: boolean }, cur: RadarTwinsView | null) => {
       const id = ++seq.current
       const result = await fetchTwinsRequest(q)
       if (id !== seq.current) {
@@ -36,6 +38,10 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
         setError(null)
       } else {
         setError(t(result.message))
+        if (q.date != null) {
+          // 所选日无数据（非交易日 / 未落库）：日期框回退到当前看板的实际日期
+          setDate(cur == null || cur.date === cur.latestDate ? null : cur.date)
+        }
       }
       setSwitching(false)
       setRefreshing(false)
@@ -48,7 +54,7 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
       return
     }
     setSwitching(true)
-    void load({ scope, group: index })
+    void load({ scope, group: index, date: date ?? undefined }, view)
   }
   const changeScope = (next: TwinScope): void => {
     if (next === scope || refreshing) {
@@ -56,14 +62,27 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
     }
     setScope(next)
     setRefreshing(true)
-    void load({ scope: next, group: 0 })
+    void load({ scope: next, group: 0, date: date ?? undefined }, view)
   }
   const refresh = (): void => {
     if (refreshing || switching) {
       return
     }
     setRefreshing(true)
-    void load({ scope, group: view?.selected.index ?? 0, refresh: true })
+    void load({ scope, group: view?.selected.index ?? 0, date: date ?? undefined, refresh: true }, view)
+  }
+  /** 日期回溯：空值 = 回到最新；超出库内已落库范围（earliestDate ~ latestDate）直接忽略；非交易日由服务端 404 回退 */
+  const pickDate = (value: string): void => {
+    const next = value || null
+    if (next === date || refreshing) {
+      return
+    }
+    if (next != null && view != null && (next < view.earliestDate || next > view.latestDate)) {
+      return
+    }
+    setDate(next)
+    setRefreshing(true)
+    void load({ scope, group: 0, date: next ?? undefined }, view)
   }
 
   const toggleTheme = (): void => {
@@ -94,9 +113,32 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
                   className="screen-date-badge num"
                   title={t('本地分时数据（timeshare_daily）交易日|Local timeshare data (timeshare_daily) trading day')}
                 >
-                  {t('分时|Timeshare')} {view.date}
+                  {date == null ? t('分时|Timeshare') : t('回溯|Back to')} {view.date}
                   {view.final ? '' : ` · ${t('盘中快照|Intraday snapshot')}`}
                 </span>
+              ) : null}
+              {/* 时间回溯：原生日期输入，可选范围 = 库内已落库交易日（min / max 来自视图）；空值 = 最新；非交易日由服务端 404 回退 */}
+              {view != null ? (
+                <>
+                  <input
+                    type="date"
+                    className="radar-date-input num"
+                    aria-label={t('选择交易日回溯（留空 = 最新）|Pick a trading day (empty = latest)')}
+                    title={t(
+                      `时间回溯：可选范围 ${view.earliestDate} ~ ${view.latestDate}（库内已落库的交易日）；留空显示最新|Backtrack: ${view.earliestDate} ~ ${view.latestDate} (stored trading days); empty = latest`
+                    )}
+                    value={date ?? ''}
+                    min={view.earliestDate}
+                    max={view.latestDate}
+                    disabled={busy}
+                    onChange={(event) => pickDate(event.target.value)}
+                  />
+                  {date != null ? (
+                    <button type="button" className="tb-btn" disabled={busy} onClick={() => pickDate('')}>
+                      {t('回到最新|Latest')}
+                    </button>
+                  ) : null}
+                </>
               ) : null}
               <div className="period-group" role="group" aria-label={t('候选范围|Scope')}>
                 {SCOPE_OPTIONS.map((o) => (
