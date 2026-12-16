@@ -16,6 +16,10 @@ const TASKS = {
     desc: '同步 日K线 → kline_daily（快照/日历=腾讯源，补数=新浪源；自动补漏跑交易日 + 当日实时/终值快照，任意时刻可跑，幂等；--status 查看数据完整性）',
     file: 'sync/kline-daily.mjs'
   },
+  'sync:timeshare': {
+    desc: '分时图落库 → timeshare_daily（腾讯 day/query 与 BFF 同接口，一次返回最近 5 个交易日逐分钟分时点；幂等 upsert，盘中快照收盘后重跑覆盖为终值；--status 查看完整性）',
+    file: 'sync/kline-min.mjs'
+  },
   'sync:concepts': {
     desc: '按 concept-data/concept-pool.json 重建 概念体系 → concepts + stock_concepts（同名概念沿用大类，新概念归 --category；移除概念级联删 leader_events；之后需跑 sync:leaders --from 重算）',
     file: 'sync/concepts.mjs'
@@ -25,7 +29,7 @@ const TASKS = {
     file: 'sync/leaders.mjs'
   },
   maintain: {
-    desc: '统一维护：kline-daily（自动补漏+当日快照）→ leaders（增量重算）；盘中跑用实时数据，收盘后重跑得终值',
+    desc: '统一维护：kline-daily（自动补漏+当日快照）→ timeshare（分时落库）→ leaders（增量重算）；盘中跑用实时数据，收盘后重跑得终值',
     file: 'maintain.mjs'
   },
   'prune:stocks': {

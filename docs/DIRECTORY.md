@@ -118,11 +118,12 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
 market.db 数据维护任务系统（node:sqlite 直连，应用侧只读、写入只在此处；快照/日历=**腾讯源**与 BFF provider/tencent 同上游同解析口径，漏跑补数=**新浪源**单股全历史日K，market 项目同款）：
 
 - `task.mjs`：任务注册表与统一入口（`npm run task -- run <任务ID>`）。
-- `lib/`：`db.mjs`（连接 dbdata/market.db，WAL + busy_timeout + 任务状态文件 scripts/task_runs.json）、`http.mjs`（UA 统一 + 退避重试 + GBK 文本）、`tencent.mjs`（市场状态 sh000001 时间戳 / 交易日历 / qt 批量实时行情）、`sina.mjs`（单股全历史不复权日K，补数专用，独立风险池避开腾讯 fqkline 风控）。
+- `lib/`：`db.mjs`（连接 dbdata/market.db，WAL + busy_timeout + 任务状态文件 scripts/task_runs.json；不建表，唯一例外 `timeshare_daily` 由 sync:timeshare 自建）、`http.mjs`（UA 统一 + 退避重试 + GBK 文本）、`tencent.mjs`（市场状态 sh000001 时间戳 / 交易日历 / qt 批量实时行情 / day/query 分时）、`sina.mjs`（单股全历史不复权日K，补数专用，独立风险池避开腾讯 fqkline 风控）。
 - `sync/kline-daily.mjs`：`kline_daily` 日 K 同步——自动补漏跑交易日（逐股回填终值，串行/断点/熔断）+ 当日实时/终值快照（qt 批量，仅写时间戳=今日的行）；任意时刻可跑，upsert 幂等；`--status` 查看数据完整性。
+- `sync/kline-min.mjs`（任务 ID `sync:timeshare`）：`timeshare_daily` 分时图落库——腾讯 `day/query`（与 BFF `provider/tencent/timeshare.ts` 同接口），一次返回最近 5 个交易日逐分钟分时点，逐股拉取（有界并发 + 熔断 + 末尾重试）逐日 upsert：已是终值的行不覆盖，盘中快照行收盘后重跑覆盖为终值；无数据代码跳过；`--status` 查看完整性。`date` 参数上游无效，故只做"从现在起"的增量保存、不回补更早历史；`bars` 存腾讯原始分时点字符串 JSON（读取时用 `parseTimeShareDay` 同口径解析），`prev_close` 存 payload prec，当日 OHLC 取 `kline_daily` 同日行。
 - `sync/concepts.mjs`：按 `concept-data/concept-pool.json` 重建 `concepts` + `stock_concepts`（一股一概念；同名概念沿用现大类与相对序，新概念归 `--category`（默认「概念池」），`--fresh` 忽略现大类全部按池序重排；不在 stocks 表的代码跳过；移除概念级联删 leader_events，之后需 `sync:leaders --from` 重算）。
 - `sync/leaders.mjs`：`leader_events` 领涨事件本地自算（kline_daily + stock_concepts + stocks，零外部请求；默认增量，`--from=YYYY-MM-DD` 强制重算）。
-- `maintain.mjs`：统一维护入口（顺序执行两同步；数据完整性以 `final_through` 口径落 `scripts/task_runs.json`——盘中跑为快照，收盘后重跑覆盖终值）。
+- `maintain.mjs`：统一维护入口（顺序执行 kline-daily → timeshare → leaders 三同步；数据完整性以 `final_through` 口径落 `scripts/task_runs.json`——盘中跑为快照，收盘后重跑覆盖终值）。
 - `prune-stocks.mjs`：删除退市股票（`--codes=` 显式列表，退市无法从库内稳定自证；默认演练只打印目标与级联规模，`--write` 单事务删除并外键级联 kline_daily / stock_concepts / leader_events；启用中的股票拒绝删除；不碰概念池）。
 
 ## tests/

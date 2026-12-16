@@ -10,7 +10,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 /** 库文件路径：MARKET_DB_PATH 环境变量（默认 ./dbdata/market.db，与应用侧 env.ts 同口径）。 */
 export const DB_PATH = path.resolve(ROOT, process.env.MARKET_DB_PATH || './dbdata/market.db')
 
-/** 打开数据库连接（不建目录不建表——五表随 market.db 快照而来，本项目不自建表），WAL + 外键 + 写锁等待。 */
+/** 打开数据库连接（不建目录不建表——五张快照表随 market.db 而来，本项目不自建表；唯一例外 timeshare_daily
+ *  由 sync:timeshare 任务 CREATE IF NOT EXISTS 自建），WAL + 外键 + 写锁等待。 */
 export function openDb() {
   if (!fs.existsSync(DB_PATH)) {
     console.error(`库文件不存在：${DB_PATH}（market.db 未就位，请先自 market 项目复制）`)

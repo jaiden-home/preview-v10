@@ -8,15 +8,15 @@ A 股行情预览 + 模拟交易的 Web 终端：Next.js 16（App Router，stand
 
 ## 常用命令
 
-| 任务     | 命令                                                                                                                                                     |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 本地开发 | `npm run dev`（3000 被占用时自动换 3001）                                                                                                                |
-| 构建     | `npm run build`                                                                                                                                          |
-| Lint     | `npm run lint`（ESLint）· `npm run lint:css`（stylelint，UI 令牌强约束）                                                                                 |
-| 类型检查 | `npm run typecheck`（tsc strict）                                                                                                                        |
-| 单元测试 | `npm run test`（Vitest，`*.test.ts` 与源码同目录）                                                                                                       |
-| E2E      | `npm run test:e2e`（Playwright）                                                                                                                         |
-| 数据维护 | `npm run maintain`（任意时刻可跑：自动补漏跑交易日，盘中用实时值，收盘后重跑得终值）· `npm run task -- run sync:kline-daily -- --status`（查数据完整性） |
+| 任务     | 命令                                                                                                                                                                                                                                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 本地开发 | `npm run dev`（3000 被占用时自动换 3001）                                                                                                                                                                                                   |
+| 构建     | `npm run build`                                                                                                                                                                                                                             |
+| Lint     | `npm run lint`（ESLint）· `npm run lint:css`（stylelint，UI 令牌强约束）                                                                                                                                                                    |
+| 类型检查 | `npm run typecheck`（tsc strict）                                                                                                                                                                                                           |
+| 单元测试 | `npm run test`（Vitest，`*.test.ts` 与源码同目录）                                                                                                                                                                                          |
+| E2E      | `npm run test:e2e`（Playwright）                                                                                                                                                                                                            |
+| 数据维护 | `npm run maintain`（任意时刻可跑：日 K 自动补漏跑交易日 + 分时落库，盘中用实时值，收盘后重跑得终值）· `npm run task -- run sync:kline-daily -- --status`（查日 K 完整性）· `npm run task -- run sync:timeshare -- --status`（查分时完整性） |
 
 **交付门槛**：`build` + `typecheck` + `lint` + `lint:css` 四项全绿；涉及业务逻辑的改动必须补/改测试；UI 改动另过 `docs/UI_SPEC.md` §7 检查清单。
 
@@ -43,7 +43,7 @@ A 股行情预览 + 模拟交易的 Web 终端：Next.js 16（App Router，stand
 
 ## 代码结构（scripts/，仓库根）
 
-- `scripts/`：market.db 数据维护任务系统（快照/日历=**腾讯源**与 BFF 同上游，漏跑补数=**新浪源**单股全历史日K（market 项目同款，避开腾讯 fqkline 风控）；K 线/事件写入只在此处；概念体系（concepts / stock_concepts / 领涨事件概念维度）另可经 /admin/concepts 管理页写入）——`task.mjs` 任务注册表与统一入口、`lib/`（db 连接 WAL + 状态文件 + http 重试 + 腾讯/新浪封装）、`sync/kline-daily.mjs` 日 K 同步（自动补漏跑交易日 + 当日实时/终值快照，任意时刻可跑，upsert 幂等，`--status` 查完整性）、`sync/concepts.mjs` 按概念池 `concept-data/concept-pool.json` 重建 concepts + stock_concepts（同名概念沿用大类，`--fresh` 清空重建，移除概念级联删事件；之后跑 `sync:leaders --from` 重算）、`sync/leaders.mjs` 领涨事件本地自算（增量，`--from` 强制重算）、`maintain.mjs` 统一维护入口（`final_through` 完整性口径落 `scripts/task_runs.json`）、`prune-stocks.mjs` 删除退市股票（`--codes=` 显式列表，默认演练，`--write` 执行，外键级联 K 线/成分/事件）。
+- `scripts/`：market.db 数据维护任务系统（快照/日历=**腾讯源**与 BFF 同上游，漏跑补数=**新浪源**单股全历史日K（market 项目同款，避开腾讯 fqkline 风控）；K 线/事件写入只在此处；概念体系（concepts / stock_concepts / 领涨事件概念维度）另可经 /admin/concepts 管理页写入）——`task.mjs` 任务注册表与统一入口、`lib/`（db 连接 WAL + 状态文件 + http 重试 + 腾讯/新浪封装）、`sync/kline-daily.mjs` 日 K 同步（自动补漏跑交易日 + 当日实时/终值快照，任意时刻可跑，upsert 幂等，`--status` 查完整性）、`sync/kline-min.mjs` 分时图落库 `timeshare_daily`（任务 ID `sync:timeshare`；腾讯 `day/query` 与 BFF `/api/timeshare` 同接口，一次返回最近 5 个交易日逐分钟分时点，幂等 upsert，盘中快照收盘后重跑覆盖为终值；本项目唯一自建表，原始分时点存 JSON，读取时用 `parseTimeShareDay` 同口径解析；`--status` 查完整性）、`sync/concepts.mjs` 按概念池 `concept-data/concept-pool.json` 重建 concepts + stock_concepts（同名概念沿用大类，`--fresh` 清空重建，移除概念级联删事件；之后跑 `sync:leaders --from` 重算）、`sync/leaders.mjs` 领涨事件本地自算（增量，`--from` 强制重算）、`maintain.mjs` 统一维护入口（`final_through` 完整性口径落 `scripts/task_runs.json`）、`prune-stocks.mjs` 删除退市股票（`--codes=` 显式列表，默认演练，`--write` 执行，外键级联 K 线/成分/事件）。
 
 ## 必读文档（按任务选读）
 

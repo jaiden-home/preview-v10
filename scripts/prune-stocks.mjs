@@ -1,4 +1,4 @@
-// prune:stocks —— 从 market.db 删除退市股票（stocks 行 + 外键级联 kline_daily / stock_concepts / leader_events）
+// prune:stocks —— 从 market.db 删除退市股票（stocks 行 + 外键级联 kline_daily / stock_concepts / leader_events / timeshare_daily）
 //
 // 用法：npm run task -- run prune:stocks --codes=301139,601059 [--write]
 //   退市无法从库内数据稳定自证（吸收合并终止上市的股票名称不含「退」且可能无 K 线，B 股/停牌股同样无 K 线），
@@ -43,6 +43,8 @@ export async function run(args = []) {
   }
   const countOf = (table) =>
     Number(db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE ${inClause('code')}`).get(...codes).n)
+  // timeshare_daily 由 sync:timeshare 自建，未跑过该任务的库尚无此表
+  const hasTimeShare = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='timeshare_daily'").get()
 
   console.log(
     `① 目标 ${rows.length} 只：${rows.map((r) => `${r.name}(${r.code})`).join('、') || '无'}${
@@ -50,7 +52,8 @@ export async function run(args = []) {
     }`
   )
   console.log(
-    `② 级联规模：kline_daily ${countOf('kline_daily')} 行 · stock_concepts ${countOf('stock_concepts')} 行 · leader_events ${countOf('leader_events')} 行`
+    `② 级联规模：kline_daily ${countOf('kline_daily')} 行 · stock_concepts ${countOf('stock_concepts')} 行 · leader_events ${countOf('leader_events')} 行` +
+      (hasTimeShare ? ` · timeshare_daily ${countOf('timeshare_daily')} 行` : '')
   )
   if (opt.write !== true) {
     console.log('③ 演练模式：未写入；确认无误后加 --write 执行')
