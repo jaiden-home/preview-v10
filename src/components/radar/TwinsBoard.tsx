@@ -301,7 +301,7 @@ export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
     all: t('全部有效曲线|all stocks')
   }[view.scope]
   const caliber = t(
-    `相似度 = 最佳时移相关 × 振幅因子 · 入组：平均连接层次聚类在组均距 ≤ ${r.tau.toFixed(2)} 处切树，回填 ≥ ${(r.tau - 0.05).toFixed(2)}，成员最低 ≥ ${(r.tau - 0.15).toFixed(2)} · ${r.minSize}~${r.maxSize} 只成组 · 组与成员按涨幅降序 · 候选池：${scopeLabel}${view.scope === 'all' ? '' : `，${abnormalRule}`}|similarity = best-lag correlation × amplitude factor · average-linkage cut at ${r.tau.toFixed(2)}, backfill ≥ ${(r.tau - 0.05).toFixed(2)}, member min ≥ ${(r.tau - 0.15).toFixed(2)} · groups of ${r.minSize}~${r.maxSize} · groups & members sorted by change · pool: ${scopeLabel}${view.scope === 'all' ? '' : `, ${abnormalRule}`}`
+    `相似度 = 最佳时移相关 × 振幅因子（封板股单独成族、族内不乘振幅因子）· 入组：平均连接层次聚类在组均距 ≤ ${r.tau.toFixed(2)} 处切树，回填 ≥ ${(r.tau - 0.05).toFixed(2)}，成员最低 ≥ ${(r.tau - 0.15).toFixed(2)} · ${r.minSize}~${r.maxSize} 只成组 · 组与成员按涨幅降序 · 候选池：${scopeLabel}${view.scope === 'all' ? '' : `，${abnormalRule}`}|similarity = best-lag correlation × amplitude factor (limit-up stocks form their own family without the factor) · average-linkage cut at ${r.tau.toFixed(2)}, backfill ≥ ${(r.tau - 0.05).toFixed(2)}, member min ≥ ${(r.tau - 0.15).toFixed(2)} · groups of ${r.minSize}~${r.maxSize} · groups & members sorted by change · pool: ${scopeLabel}${view.scope === 'all' ? '' : `, ${abnormalRule}`}`
   )
 
   const renderTickets = (list: TwinMemberCurve[]) => (
@@ -366,7 +366,7 @@ export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
             {group
               ? t(
                   `趋同组 #${selected.index + 1} · ${group.size} 只 · 均分 ${group.score.toFixed(3)}|Group #${selected.index + 1} · ${group.size} stocks · score ${group.score.toFixed(3)}`
-                )
+                ) + (group.limitCount === group.size ? t(' · 涨停形态| · limit-up') : '')
               : t('走势趋同分组|Trend twin groups')}
           </h2>
           <span className="radar-twins-caliber">{caliber}</span>
@@ -384,6 +384,7 @@ export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
                 onClick={() => onSelectGroup(i)}
               >
                 <span className="radar-group-chip-id num">#{i + 1}</span>
+                {g.limitCount === g.size ? <span className="radar-limit-tag">{t('涨停|Limit')}</span> : null}
                 <span className="num">{t(`${g.size} 只|${g.size}`)}</span>
                 <span className="num radar-group-chip-score">{g.score.toFixed(3)}</span>
                 <span className={`num radar-group-chip-close ${pnlClass(g.avgClose)}`}>{pct(g.avgClose)}</span>

@@ -5,6 +5,7 @@ import {
   clusterTwins,
   computeTwins,
   curveMetrics,
+  isLimitUp,
   minuteLabel,
   pctSeriesFromPoints,
   smoothSeries,
@@ -316,6 +317,26 @@ describe('computeTwins', () => {
     expect(result?.poolSize).toBe(1) // 仅 indep（经超额收盘入池）
     expect(result?.benchmark.close).toBeCloseTo(10, 1)
     expect(result?.benchmark.residAmpMedian).toBeCloseTo(15.3 / 2, 2) // (0 + 15.3) / 2
+  })
+
+  it('封板股单独成族：同形不同振幅的涨停股不受振幅因子影响归一组，非封板的同形股不进该组', () => {
+    // 三只主板封板（收 +10）：振幅 18 / 10.8 / 7.2（低点 −8 / −0.8 / +4），形状同为基准 b
+    const limitRows: TwinCandidate[] = [
+      makeRow('600001', 2, 0), // 5×2 = 10
+      makeRow('600002', 1.2, 4), // 5×1.2 + 4 = 10
+      makeRow('600003', 0.8, 6), // 5×0.8 + 6 = 10
+      makeRow('600004', 1, 5) // 收 10，振幅 9
+    ]
+    // 非封板：同形，收 5（与封板组振幅 7~18 不等）
+    const plain = makeRow('600009', 1, 0)
+    const result = computeTwins([...limitRows, plain], 'abnormal-up', undefined, rules, flat)
+    expect(result?.poolSize).toBe(5)
+    const family = result!.groups.find((g) => g.limitCount === g.size)
+    expect(family?.members.map((m) => m.code).sort()).toEqual(['600001', '600002', '600003', '600004'])
+    expect(result!.ungrouped).toBe(1) // 非封板同形股落单
+    expect(isLimitUp('301502', 20.01)).toBe(true)
+    expect(isLimitUp('301502', 10.04)).toBe(false) // 双创 20cm：+10% 不算封板
+    expect(isLimitUp('002364', 9.98)).toBe(true)
   })
 
   it('盘中快照：有效长度由各曲线 lastIdx 最大值决定；选中组曲线随长度裁剪', () => {

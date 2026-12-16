@@ -9,6 +9,7 @@
 //      (1 − ampWeight × (1 − 振幅比))——形状要像（容忍急拉错开几分钟）、振幅接近但轻度软化（ampWeight 0.8）
 //   ④ 聚类 = 平均连接层次聚类（NN-chain，确定性）在合并高度 ≤ 1 − tau 处切树 → 60 只封顶 → 未入组股按与整组均值 ≥ tau − 0.05 回填
 //      → 紧凑度修剪（逐个移除：成员均值 < tau − 0.10 或最低 < tau − 0.15）→ 不足 minSize 解散
+//      **封板股单独成族**（主板 ≥ 9.8% / 双创 ≥ 19.8% / 北交所 ≥ 29.8%）：涨停平顶让振幅只反映盘中低点，族内不乘振幅因子，按形状聚类
 //   ⑤ 排序 = 组按平均涨幅降序（同幅按组内均得分），组内成员按涨幅降序（同幅按组内得分）
 
 export interface TwinThresholds {
@@ -646,8 +647,16 @@ export interface TwinCluster {
   avgClose: number
   /** 收盘上涨成员数 */
   upCount: number
+  /** 收盘封板成员数（主板 ≥ 9.8%、双创 ≥ 19.8%、北交所 ≥ 29.8%）；= size 即「涨停形态」组 */
+  limitCount: number
   /** 成员按涨幅降序（同幅按组内得分） */
   members: TwinMember[]
+}
+
+/** 封板判定：按板块涨停幅度（主板 10% / 双创 20% / 北交所 30%）留 0.2% 容差 */
+export const isLimitUp = (code: string, close: number): boolean => {
+  const limit = /^(30|68)/.test(code) ? 19.8 : /^(8|4|92)/.test(code) ? 29.8 : 9.8
+  return close >= limit
 }
 
 export interface TwinClusterResult {
@@ -758,58 +767,74 @@ export const computeTwins = (
     }
   }
   // 原始曲线 z-score 仅供组内相关统计；相似度矩阵在平滑 + 最佳时移口径下计算
-  const z = zNormalize(pool, length)
-  const score = twinScoreMatrix(pool, length, rules)
-  const { groups: rawGroups, ungrouped } = clusterTwins(score, pool.length, rules)
-  const groups: TwinCluster[] = rawGroups
-    .map((members): TwinCluster => {
-      let scoreSum = 0
-      let corrSum = 0
-      let minCorr = 1
-      const memberScores = new Float64Array(members.length)
-      for (let a = 0; a < members.length; a++) {
-        for (let b = a + 1; b < members.length; b++) {
-          const i = members[a] ?? 0
-          const j = members[b] ?? 0
-          const sc = score[i * pool.length + j] ?? 0
-          const cc = pearsonAt(z, length, i, j)
-          scoreSum += sc
-          memberScores[a] = (memberScores[a] ?? 0) + sc
-          memberScores[b] = (memberScores[b] ?? 0) + sc
-          corrSum += cc
-          if (cc < minCorr) minCorr = cc
-        }
+  const buildCluster = (sub: TwinCurve[], members: number[], score: Float32Array, z: Float32Array): TwinCluster => {
+    let scoreSum = 0
+    let corrSum = 0
+    let minCorr = 1
+    const memberScores = new Float64Array(members.length)
+    for (let a = 0; a < members.length; a++) {
+      for (let b = a + 1; b < members.length; b++) {
+        const i = members[a] ?? 0
+        const j = members[b] ?? 0
+        const sc = score[i * sub.length + j] ?? 0
+        const cc = pearsonAt(z, length, i, j)
+        scoreSum += sc
+        memberScores[a] = (memberScores[a] ?? 0) + sc
+        memberScores[b] = (memberScores[b] ?? 0) + sc
+        corrSum += cc
+        if (cc < minCorr) minCorr = cc
       }
-      const pairs = (members.length * (members.length - 1)) / 2
-      const list = members
-        .map((i, k) => {
-          const c = pool[i]
-          return c == null
-            ? null
-            : { ...toMember(c), score: round((memberScores[k] ?? 0) / Math.max(1, members.length - 1), 3) }
-        })
-        .filter((m): m is TwinMember => m != null)
-        .sort((a, b) => b.close - a.close || b.score - a.score)
-      const amps = list.map((m) => m.amp)
-      return {
-        size: list.length,
-        score: round(scoreSum / Math.max(1, pairs), 3),
-        corr: round(corrSum / Math.max(1, pairs), 3),
-        minCorr: round(minCorr, 3),
-        ampMin: Math.min(...amps),
-        ampMax: Math.max(...amps),
-        avgClose: round(list.reduce((acc, m) => acc + m.close, 0) / Math.max(1, list.length), 2),
-        upCount: list.filter((m) => m.close > 0).length,
-        members: list
-      }
-    })
-    .sort((a, b) => b.avgClose - a.avgClose || b.score - a.score || b.size - a.size)
+    }
+    const pairs = (members.length * (members.length - 1)) / 2
+    const list = members
+      .map((i, k) => {
+        const c = sub[i]
+        return c == null
+          ? null
+          : { ...toMember(c), score: round((memberScores[k] ?? 0) / Math.max(1, members.length - 1), 3) }
+      })
+      .filter((m): m is TwinMember => m != null)
+      .sort((a, b) => b.close - a.close || b.score - a.score)
+    const amps = list.map((m) => m.amp)
+    return {
+      size: list.length,
+      score: round(scoreSum / Math.max(1, pairs), 3),
+      corr: round(corrSum / Math.max(1, pairs), 3),
+      minCorr: round(minCorr, 3),
+      ampMin: Math.min(...amps),
+      ampMax: Math.max(...amps),
+      avgClose: round(list.reduce((acc, m) => acc + m.close, 0) / Math.max(1, list.length), 2),
+      upCount: list.filter((m) => m.close > 0).length,
+      limitCount: list.filter((m) => isLimitUp(m.code, m.close)).length,
+      members: list
+    }
+  }
+  /** 子池聚类：相似度矩阵（给定振幅权重）→ 层次聚类 → 组统计；不足 minSize 全部未入组 */
+  const clusterSubPool = (sub: TwinCurve[], ampWeight: number): { groups: TwinCluster[]; ungrouped: number } => {
+    if (sub.length < rules.minSize) {
+      return { groups: [], ungrouped: sub.length }
+    }
+    const z = zNormalize(sub, length)
+    const score = twinScoreMatrix(sub, length, { ...rules, ampWeight })
+    const { groups: rawGroups, ungrouped } = clusterTwins(score, sub.length, rules)
+    return { groups: rawGroups.map((members) => buildCluster(sub, members, score, z)), ungrouped: ungrouped.length }
+  }
+  // 封板股单独成族：涨停后的"平顶"让振幅只反映盘中低点（+3.5% 低 vs −2.6% 低差一倍），
+  // 族内不乘振幅因子，按形状（封板前后走势）聚类；其余股仍带振幅因子
+  const limitPool = pool.filter((c) => isLimitUp(c.code, c.m.close))
+  const restPool = pool.filter((c) => !isLimitUp(c.code, c.m.close))
+  const limitPart = clusterSubPool(limitPool, 0)
+  const restPart = clusterSubPool(restPool, rules.ampWeight)
+  const groups: TwinCluster[] = [...limitPart.groups, ...restPart.groups].sort(
+    (a, b) => b.avgClose - a.avgClose || b.score - a.score || b.size - a.size
+  )
+  const ungrouped = limitPart.ungrouped + restPart.ungrouped
   return {
     length,
     universeSize: curves.length,
     poolSize: pool.length,
     groups,
-    ungrouped: ungrouped.length,
+    ungrouped,
     market,
     benchmark
   }

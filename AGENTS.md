@@ -33,7 +33,7 @@ A 股行情预览 + 模拟交易的 Web 终端：Next.js 16（App Router，stand
 - `components/radar/`：选股雷达页组件（`RadarCenter`：品牌工具栏 + 范围分段 + 分时日期徽标 + 刷新 + 引导空态；`TwinsBoard`：统计带 + 组切换 chips + 选中组分钟曲线叠加图（十字光标读数）+ 成员票据网格）。
 - `components/concepts/`：概念卡片页组件（`ConceptCards`：仓库根 `concept-data/*.json` 一股一卡，检索 / 概念筛选 / 分页落 URL，服务端筛选；`ConceptPoolPanel` / `PoolConceptCard` 顶部概念池：概念列表卡片展开看个股、新建 / 重命名 / 删除，卡片代码按钮下拉菜单把个股加入概念池（每股独占一个概念））。
 - `lib/screener/`：领涨看板视图类型域（环境无关，两端共用）——`types.ts` 看板元信息 + 概念热力 + 领涨股行视图模型（SSR 与 /api/screener/board 共用）。
-- `lib/radar/twins.ts`：走势趋同纯函数域（环境无关，带测试）——腾讯分时点 → 相对昨收分钟涨跌幅曲线 → 候选池（按范围：异动上涨 / 异动下跌 / 全部）→ 相似度 = 最佳时移相关（k-Shape SBD 口径）× 振幅因子 → 平均连接层次聚类（NN-chain + 切树 + 回填 + 修剪）→ 组与成员按涨幅降序；`RadarTwinsView` 视图模型 SSR 与 /api/radar 共用。
+- `lib/radar/twins.ts`：走势趋同纯函数域（环境无关，带测试）——腾讯分时点 → 相对昨收分钟涨跌幅曲线 → 候选池（按范围：异动上涨 / 异动下跌 / 全部）→ 相似度 = 最佳时移相关（k-Shape SBD 口径）× 振幅因子 → 平均连接层次聚类（NN-chain + 切树 + 回填 + 修剪；封板股单独成族、族内不乘振幅因子）→ 组与成员按涨幅降序；`RadarTwinsView` 视图模型 SSR 与 /api/radar 共用。
 - `lib/concepts.ts`：概念管理视图类型域（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构（/admin/concepts 与 /api/admin/concepts 共用）。
 - `lib/concept-cards.ts`：概念卡片视图类型域（环境无关，两端共用，带测试）——个股 JSON 规范化 / 全字段检索串 / 关键词 + 概念 AND 过滤 / 概念池成分筛选（`?pool=`，单选）/ 已入概念池个股后置排序 / 分页钳制 / URL 构造；数据集读取在 `lib/server/concept-cards-data.ts`（仅服务端，进程内缓存，按名排除 `concept-pool.json`）。
 - `lib/concept-pool.ts`：概念池纯函数域（环境无关，两端共用，带测试）——`concept-data/concept-pool.json` 解析 / 序列化、create / rename / delete / assign（每股独占一个概念）/ move（拖拽排序）、视图模型 + 代码 → 概念索引；读写与原子写在 `lib/server/concept-pool-data.ts`（仅服务端，写入口 `POST /api/concept-pool`）。

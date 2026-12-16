@@ -5697,6 +5697,17 @@ body {
   color: var(--tb-text-sub);
 }
 
+/* 涨停形态组标记（封板族）：红涨语义色；选中实底内改用白字 */
+#app .radar-limit-tag {
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--up);
+  border: 1px solid var(--up);
+  border-radius: var(--radius-sm);
+}
+
 #app .radar-group-chip .up {
   color: var(--up);
 }
@@ -5716,6 +5727,11 @@ body {
 #app .radar-group-chip.active .radar-group-chip-score,
 #app .radar-group-chip.active .radar-group-chip-close {
   color: var(--on-solid);
+}
+
+#app .radar-group-chip.active .radar-limit-tag {
+  color: var(--on-solid);
+  border-color: var(--on-solid);
 }
 
 /* 卡头：标题 + 命中数胶囊 + 口径说明（窄屏换行，口径右对齐贴齐内容区） */
