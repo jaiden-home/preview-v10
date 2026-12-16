@@ -5624,3 +5624,281 @@ body {
 #app .cc-menu .cc-add-error {
   padding: 2px 8px 4px;
 }
+
+/* ---------------- 选股雷达页（/radar 走势趋同，UI_SPEC §3.21） ---------------- */
+/* 页面骨架复用 .screener-page / .screener-scroll / .screener-main（§3.16）；统计带复用 .screen-overview / .screen-stat */
+
+/* 趋同卡头：标题 + 命中数胶囊 + 口径说明（窄屏换行） */
+#app .radar-twins {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 统计带数值与读数行数值：等宽数字（.num 仅表格内生效，此处显式指定） */
+#app .radar-twins-overview .screen-stat-v,
+#app .radar-twins-chart .num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+#app .radar-twins-head {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+#app .radar-twins-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tb-text);
+}
+
+#app .radar-twins-caliber {
+  font-size: 11px;
+  color: var(--tb-text-sub);
+}
+
+/* 曲线叠加图：读数行（复用 .strategy-curve-readout）+ SVG（600×200 viewBox 拉伸铺满）+ 轴标 + 图例 */
+#app .radar-twins-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#app .radar-twins-svg {
+  display: block;
+  width: 100%;
+  height: 220px;
+  cursor: crosshair;
+  /* 触屏：纵向滚动穿透，横向滑动取值 */
+  touch-action: pan-y;
+}
+
+#app .radar-twins-zero {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+/* 个股曲线：品牌蓝细线半透明叠合（同组同色，靠组均值粗线定焦点） */
+#app .radar-twin-line {
+  fill: none;
+  stroke: var(--tb-active);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  opacity: 0.35;
+}
+
+#app .radar-twin-mean {
+  fill: none;
+  stroke: var(--tb-active);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* 全市场均值参考线：次要文本色虚线（参考线非序列，不作涨跌表达） */
+#app .radar-twin-mkt {
+  fill: none;
+  stroke: var(--tb-text-sub);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  stroke-linejoin: round;
+}
+
+#app .radar-twins-axis {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#app .radar-twins-legend {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 11px;
+  color: var(--tb-text);
+}
+
+#app .radar-twins-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 线样色板：细 / 粗 / 虚线三种线型对应图中三类曲线 */
+#app .radar-twins-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 1px solid var(--tb-active);
+  opacity: 0.6;
+}
+
+#app .radar-twins-swatch.mean {
+  border-top-width: 2px;
+  opacity: 1;
+}
+
+#app .radar-twins-swatch.mkt {
+  border-top: 1.5px dashed var(--tb-text-sub);
+  opacity: 1;
+}
+
+/* 成员票据网格（v2.135）：每只一张可点击票据（深链 /dashboard）=
+   身份（名称 + 板块徽记/代码）· 迷你分时（零轴虚线 + 涨跌幅折线 + 淡色衬底）· 现价 + 涨跌幅实底徽章；底部一行概念/异动元信息 */
+#app .radar-twins-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+#app .radar-twin-ticket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'id spark nums'
+    'meta meta meta';
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 12px;
+  background-color: var(--tb-hover);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--tb-text);
+  text-decoration: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+#app .radar-twin-ticket:hover,
+#app .radar-twin-ticket:focus-visible {
+  border-color: var(--tb-active);
+}
+
+#app .radar-twin-id {
+  grid-area: id;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#app .radar-twin-name {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#app .radar-twin-sub {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+#app .radar-twins-list .num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+#app .radar-twin-code {
+  font-size: 11px;
+  color: var(--tb-text-sub);
+}
+
+#app .radar-twin-spark {
+  grid-area: spark;
+  display: block;
+  width: 120px;
+  height: 44px;
+}
+
+#app .radar-twin-spark-base {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+/* 折线与衬底按当日涨跌取语义色（红涨绿跌；池内全部上涨，neg 为口径完整性预留） */
+#app .radar-twin-spark-area {
+  fill: var(--up-bg);
+}
+
+#app .radar-twin-spark-area.neg {
+  fill: var(--down);
+  opacity: 0.1;
+}
+
+#app .radar-twin-spark-line {
+  fill: none;
+  stroke: var(--up);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+#app .radar-twin-spark-line.neg {
+  stroke: var(--down);
+}
+
+#app .radar-twin-nums {
+  grid-area: nums;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+#app .radar-twin-price {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 涨跌幅实底徽章：涨 = --up 实底 + --on-solid 白字；跌 = --down 实底 */
+#app .radar-twin-chg {
+  padding: 2px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  background-color: var(--up);
+  color: var(--on-solid);
+  border-radius: var(--radius-sm);
+}
+
+#app .radar-twin-chg.neg {
+  background-color: var(--down);
+}
+
+#app .radar-twin-meta {
+  grid-area: meta;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 10px;
+  color: var(--tb-text-sub);
+}
+
+@media (max-width: 768px) {
+  #app .radar-twins-svg {
+    height: 180px;
+  }
+
+  #app .radar-twins-caliber {
+    flex-basis: 100%;
+  }
+}

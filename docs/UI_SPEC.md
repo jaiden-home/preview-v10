@@ -341,9 +341,15 @@ A‴ 策略模拟交易（market.db 只读快照回放）：**入口 = 首页「
 - **空态**：池为空时 `.cp-empty`「还没有概念，点「新建概念」创建」；菜单内对应「还没有概念」。
 - **文案与动效**：全部 `t('中文|English')`；图标内联 SVG；过渡统一 `0.2s ease`（颜色 / 边框 / 阴影 / chevron transform）。
 
-### 3.21 选股雷达页（/radar，v2.134）
+### 3.21 选股雷达页（/radar，v2.134；v2.135 走势趋同）
 
-**入口 = 首页「选股雷达」卡（`.home-card.radar`，§3.12）**。当前为**页面壳**（内容待重新规划）：复用 `.screener-page / .screener-scroll / .screener-main` 骨架（§3.16 同款，1560px 宽幅）+ 工具栏（品牌「选股雷达」+ 主题开关，独立实现同首页）+ `.trade-card` 内 `.trade-empty` 占位（雷达同心圆内联 SVG + 主文案「选股雷达」+ 副文案「内容规划中」，§3.10 范式）。无专属样式、无数据依赖（静态服务端组件壳 + 客户端主题切换）。v2.134 首版「单日全市场信号扫描 + 日期回溯 + 筛选排序宽表」模板已按用户要求整体移除（含 `/api/radar` 与 `lib/radar` 数据层），后续按新规划填充内容时在此条目下补充规范。
+**入口 = 首页「选股雷达」卡（`.home-card.radar`，§3.12）**。**走势趋同看板（v2.135）**：基于本地分时数据（`timeshare_daily`，`sync:timeshare` 落库的腾讯分钟点）找出当日**收盘上涨、盘中异动且走势最趋同**的一组个股。纯函数在 `lib/radar/twins.ts`（带测试），服务端计算在 `lib/server/market-db/twins.ts`（5min 进程缓存，冷算约 1~2s），API `GET /api/radar?refresh=1[&date=]`；视图类型 `TwinGroup / TwinMember` 双端共用。
+
+- **口径**：曲线 = 相对昨收的分钟涨跌幅（09:30~11:30 / 13:00~15:00 共 242 点，缺失分钟前向填充；盘中快照有效长度止于当前分钟）；候选池 = 收盘 > 0 且异动（振幅 ≥ 8% / 5 分钟快速涨跌 ≥ 3% / 量比 ≥ 2 任一）；相似度 = Pearson 曲线相关 × min(振幅)/max(振幅)（形状像且振幅接近——纯相关会把"同形不同幅"的 hub 股排前）；选组 = 固定 10 只，最大化组内 45 对相似度之和（最大权团：30 个贪心起点 + 单点替换局部搜索）；零方差（一字 / 停牌）剔除；全市场均值曲线 = 全部有效股等权均值。
+- **页面骨架**：复用 `.screener-page / .screener-scroll / .screener-main`（§3.16）+ 工具栏（品牌「选股雷达」+ 主题开关）+ 头行 `.screen-meta`（`.screen-date-badge`「分时 YYYY-MM-DD」（盘中快照追加「· 盘中快照」）+ 刷新按钮）。SSR 直供初载（`getTwins()`），缺库 / 无分时表 / 池空走 `.trade-empty` 引导态（提示复制 market.db 并运行 `npm run maintain` 后「重试」）；刷新走 `/api/radar?refresh=1` 绕缓存重算。
+- **数据总览**：`.trade-card.screen-overview.radar-twins-overview` 统计带五格（异动池 / 组内得分 / 曲线相关 均值·最低 / 振幅区间 / 平均收盘（红涨绿跌））；统计值与读数行数值经 `.radar-twins-overview .screen-stat-v` / `.radar-twins-chart .num` 显式等宽（`.num` 仅表格内生效）。
+- **趋同卡 `.trade-card.radar-twins`**：卡头 `.radar-twins-head`（标题 `.radar-twins-title`「走势趋同 Top N」+ 命中数胶囊 `.screen-hit-count`「M 只中选」+ 口径说明 `.radar-twins-caliber`（11px 次要色，≤768px 独占一行））；曲线叠加图 `.radar-twins-chart` = 读数行（复用 `.strategy-curve-readout`：悬停分钟 + 组均值 / 组区间 / 全市场，红涨绿跌）+ `svg.radar-twins-svg`（viewBox 600×200 `preserveAspectRatio="none"` 拉伸铺满，高 220px / 移动端 180px，`cursor: crosshair` + `touch-action: pan-y`；零轴 `.radar-twins-zero` 虚线、全市场均值 `.radar-twin-mkt` 次要色虚线、个股 `.radar-twin-line` 品牌蓝细线 opacity .35、组均值 `.radar-twin-mean` 品牌蓝粗线；十字线 `.strategy-spark-cross` + 悬停点 `.strategy-spark-dot.hover`）+ 轴标行 `.radar-twins-axis`（开盘 / 午间 / 收盘·纵轴量程）+ 线样图例 `.radar-twins-legend`（`.radar-twins-swatch` 细 / `.mean` 粗 / `.mkt` 虚线）。
+- **成员票据网格 `.radar-twins-list`（v2.135，参考行情 App 列表样式，取代宽表）**：`auto-fill minmax(300px, 1fr)` 网格、间距 8px；每只一张可点击票据 `a.radar-twin-ticket`（整卡深链 `/dashboard?symbol=`，`--tb-hover` 底 + `--radius-md` + 透明描边，悬停 / 聚焦品牌蓝描边，过渡 0.2s）= 三列网格 `minmax(0,1fr) auto auto`：① 身份 `.radar-twin-id`（名称 14/600 单行省略 + 板块徽记 `.cc-board` 五色映射（§3.19）+ 代码 11 num 次要色）；② 迷你分时 `svg.radar-twin-spark`（120×44，`preserveAspectRatio="none"`：零轴 `.radar-twin-spark-base` `--chart-grid` 虚线、折线 `.radar-twin-spark-line` 按当日涨跌取 `--up`/`--down`、线下衬底 `.radar-twin-spark-area` `--up-bg`（跌 = `--down` + opacity .1）；③ 现价 `.radar-twin-price` 14/600 num + 涨跌幅实底徽章 `.radar-twin-chg`（13/600 num，涨 = `--up` 实底 + `--on-solid` 白字，跌 = `--down` 实底，`--radius-sm`）；底行 `.radar-twin-meta`（10px 次要色，flex-wrap）= 概念 · 振幅 · 5 分拉升（红涨绿跌）· 量比 · 得分。现价 = 昨收 × (1 + 收盘涨跌幅)（`TwinMember.price`，昨收缺失为 `-`）。
 
 ## 4. 响应式断点
 
@@ -503,6 +509,7 @@ A‴ 策略模拟交易（market.db 只读快照回放）：**入口 = 首页「
 | v2.132 | **概念池筛选（§3.19 / §3.20）**：概念池概念卡新增漏斗按钮 `.cp-filter`——点击后下方卡片只看该概念成分股（`?pool=` 单选，服务端 `filterConceptCardsByPool` 与关键词 / 概念 AND 叠加，带测试；分页链接携带）；选中态卡片 `.filtered` 品牌蓝描边 + 漏斗实底 `.on`，检索条上方「概念池 · X」胶囊可取消，「重置筛选」一并清除 |
 | v2.133 | **概念池拖拽排序（§3.20）**：概念卡整卡可拖（HTML5 DnD，同 /admin/concepts）——目标卡前 / 后插入（多列按左右半区、≤768px 单列按上下半区），落点指示线 `.drag-before` / `.drag-after`（2px `--tb-active` 内嵌，移动端转上下缘）；`POST /api/concept-pool { action: 'move', name, index }` → `moveConcept` 纯函数（位置不变不写盘，带测试）；顺序即 `concept-pool.json` 数组顺序，概念池面板随刷新同步（个股卡片「加入概念池」菜单仍按倒序展示） |
 | v2.134 | **选股雷达页（§3.21）页面壳**：新增 `/radar`——复用选股中心页面骨架 + 品牌工具栏 + `.trade-empty`「内容规划中」占位，静态壳无数据依赖；首页新增第十张入口卡 `.home-card.radar`（§3.12 卡数 8 → 10 同步更正）；边缘 404 白名单加 `radar`。同日首版「单日全市场信号扫描（B 点 / 新高 / 涨停 / 策略候选）+ 日期回溯 + 筛选排序宽表」模板（含 `/api/radar`、`lib/radar` 数据层与真库冒烟）实现后按用户要求整体移除，内容待重新规划 |
+| v2.135 | **选股雷达页（§3.21）走势趋同**：`/radar` 自页面壳填充为「走势趋同」看板——本地分时数据（`timeshare_daily`）→ 候选池（收盘上涨 + 异动：振幅 ≥8% / 5 分钟涨跌 ≥3% / 量比 ≥2 任一）→ 相似度 = 曲线相关 × 振幅比 → 固定 10 只最大化组内相似度之和（贪心 + 局部搜索）；新增 `lib/radar/twins.ts`（纯函数 + 测试）、`lib/server/market-db/twins.ts`（5min 缓存 + 真库冒烟）、`GET /api/radar`；UI = 统计带 + 分钟曲线叠加图（十字光标读数、组均值粗线、全市场虚线、线样图例）+ 成员票据网格 `.radar-twins-list`（参考行情 App 列表：名称 + `.cc-board` 徽记/代码 · 迷你分时 · 现价 + 涨跌幅实底徽章 · 概念/异动元信息，整卡深链 /dashboard；`TwinMember.price` 由昨收推算）；新增 `.radar-twins-*` / `.radar-twin-*` 样式（零新令牌） |
 
 ## 7. AI 交付前检查清单
 

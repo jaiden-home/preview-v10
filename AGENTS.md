@@ -8,36 +8,38 @@ A 股行情预览 + 模拟交易的 Web 终端：Next.js 16（App Router，stand
 
 ## 常用命令
 
-| 任务     | 命令                                                                                                                                                                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 本地开发 | `npm run dev`（3000 被占用时自动换 3001）                                                                                                                                                                                                   |
-| 构建     | `npm run build`                                                                                                                                                                                                                             |
-| Lint     | `npm run lint`（ESLint）· `npm run lint:css`（stylelint，UI 令牌强约束）                                                                                                                                                                    |
-| 类型检查 | `npm run typecheck`（tsc strict）                                                                                                                                                                                                           |
-| 单元测试 | `npm run test`（Vitest，`*.test.ts` 与源码同目录）                                                                                                                                                                                          |
-| E2E      | `npm run test:e2e`（Playwright）                                                                                                                                                                                                            |
-| 数据维护 | `npm run maintain`（任意时刻可跑：日 K 自动补漏跑交易日 + 分时落库，盘中用实时值，收盘后重跑得终值）· `npm run task -- run sync:kline-daily -- --status`（查日 K 完整性）· `npm run task -- run sync:timeshare -- --status`（查分时完整性） |
+| 任务     | 命令                                                                                                                                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 本地开发 | `npm run dev`（3000 被占用时自动换 3001）                                                                                                                                                                                                                                                                                  |
+| 构建     | `npm run build`                                                                                                                                                                                                                                                                                                            |
+| Lint     | `npm run lint`（ESLint）· `npm run lint:css`（stylelint，UI 令牌强约束）                                                                                                                                                                                                                                                   |
+| 类型检查 | `npm run typecheck`（tsc strict）                                                                                                                                                                                                                                                                                          |
+| 单元测试 | `npm run test`（Vitest，`*.test.ts` 与源码同目录）                                                                                                                                                                                                                                                                         |
+| E2E      | `npm run test:e2e`（Playwright）                                                                                                                                                                                                                                                                                           |
+| 数据维护 | `npm run maintain`（任意时刻可跑：日 K 自动补漏跑交易日 + 分时落库，盘中用实时值，收盘后重跑得终值）· `npm run task -- run sync:kline-daily -- --status`（查日 K 完整性）· `npm run task -- run sync:timeshare -- --status`（查分时完整性）                                                                                |
+| 部署     | `docker compose up -d --build`（Node 24 standalone 镜像，`dbdata/` `concept-data/` 挂载宿主机目录，数据不进镜像）· `docker compose up -d maintain`（维护循环，每 `MAINTAIN_INTERVAL` 秒跑一次 maintain；手动一次性用 `docker compose run --rm maintain node scripts/task.mjs run <任务>`）——详见 `docker-compose.yml` 头注 |
 
 **交付门槛**：`build` + `typecheck` + `lint` + `lint:css` 四项全绿；涉及业务逻辑的改动必须补/改测试；UI 改动另过 `docs/UI_SPEC.md` §7 检查清单。
 
 ## 代码结构（src/）
 
-- `app/`：路由层。`page.tsx` 首页（十张入口卡片）、`dashboard/` 行情看板页（原首页终端，默认上证指数，支持 `?symbol=` 深链）、`market/` 行情中心页（指数概览 + 板块榜 + 自选）、`screener/` 选股中心页（领涨看板，market.db 只读快照）、`radar/` 选股雷达页（页面壳，内容待规划）、`concepts/` 概念卡片页（concept-data 一股一卡，服务端筛选分页；顶部概念池模块）、`trade/` 模拟交易页、`simtrade/` 极速模拟页、`strategy/` 策略模拟页、`admin/` 管理页（`simtrade/` 模拟设置、`concepts/` 概念管理）、`api/` BFF 接口（kline / timeshare / quote / search / market / screener-board / strategy / admin-concepts / concept-cards / concept-pool / sim-state / sim-orders / sim-session / sim-replay / healthz）、`globals.css` **唯一样式文件**。
+- `app/`：路由层。`page.tsx` 首页（十张入口卡片）、`dashboard/` 行情看板页（原首页终端，默认上证指数，支持 `?symbol=` 深链）、`market/` 行情中心页（指数概览 + 板块榜 + 自选）、`screener/` 选股中心页（领涨看板，market.db 只读快照）、`radar/` 选股雷达页（走势趋同看板：本地分时数据找当日收盘上涨、盘中异动且走势最趋同的一组个股，timeshare_daily 只读快照）、`concepts/` 概念卡片页（concept-data 一股一卡，服务端筛选分页；顶部概念池模块）、`trade/` 模拟交易页、`simtrade/` 极速模拟页、`strategy/` 策略模拟页、`admin/` 管理页（`simtrade/` 模拟设置、`concepts/` 概念管理）、`api/` BFF 接口（kline / timeshare / quote / search / market / screener-board / radar / strategy / admin-concepts / concept-cards / concept-pool / sim-state / sim-orders / sim-session / sim-replay / healthz）、`globals.css` **唯一样式文件**。
 - `components/terminal/`：行情终端组件（`TradingTerminal` 及工具栏 / 信息表格 / 指标弹窗，图表生命周期统一在 `useChartTerminal`）。
 - `components/trading/`：模拟交易组件（`PaperTrading` / `TradeSummary` / `OrderPanel` / `PositionsTable` / `TradesTable`，`useNotice` + `TradeToast` 为 Toast 通知 hook 与双轨呈现组件）。
 - `components/home/`：首页入口组件（`HomeLanding`：行情中心 / 选股中心 / 看板 / 交易 / 极速模拟 / 模拟设置 / 概念管理七张入口卡片）。
 - `components/admin/`：管理页组件（`ConceptAdmin` 概念管理：概念/大类增删改 + 大类/概念拖拽排序（`move-category`/`move`）+ 折叠面板查看成分股 + 个股拖拽划转（`set-member`），经 /api/admin/concepts）。
 - `components/market/`：行情中心组件（`MarketCenter`：指数概览 + 板块榜单 + 自选收藏；`StarButton` 自选星标，与领涨看板共用）。
 - `components/screener/`：选股中心组件（`ScreenCenter` 页壳 / `LeaderBoard` 领涨看板 / `ConceptTreemap` 概念热力 / `LeaderTable` 领涨股表）。
-- `components/radar/`：选股雷达页壳（`RadarCenter`：品牌工具栏 + 主题开关 + 空态占位，内容待规划）。
+- `components/radar/`：选股雷达页组件（`RadarCenter`：品牌工具栏 + 分时日期徽标 + 刷新 + 引导空态；`TwinsBoard`：统计带 + 分钟曲线叠加图（十字光标读数）+ 成员票据网格（名称/徽记/代码 · 迷你分时 · 现价/涨跌幅徽章））。
 - `components/concepts/`：概念卡片页组件（`ConceptCards`：仓库根 `concept-data/*.json` 一股一卡，检索 / 概念筛选 / 分页落 URL，服务端筛选；`ConceptPoolPanel` / `PoolConceptCard` 顶部概念池：概念列表卡片展开看个股、新建 / 重命名 / 删除，卡片代码按钮下拉菜单把个股加入概念池（每股独占一个概念））。
 - `lib/screener/`：领涨看板视图类型域（环境无关，两端共用）——`types.ts` 看板元信息 + 概念热力 + 领涨股行视图模型（SSR 与 /api/screener/board 共用）。
+- `lib/radar/twins.ts`：走势趋同纯函数域（环境无关，带测试）——腾讯分时点 → 相对昨收分钟涨跌幅曲线 → 候选池（收盘上涨 + 异动）→ 相似度 = Pearson 曲线相关 × 振幅比 → 固定规模贪心 + 局部搜索选组；`TwinGroup` 视图模型 SSR 与 /api/radar 共用。
 - `lib/concepts.ts`：概念管理视图类型域（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构（/admin/concepts 与 /api/admin/concepts 共用）。
 - `lib/concept-cards.ts`：概念卡片视图类型域（环境无关，两端共用，带测试）——个股 JSON 规范化 / 全字段检索串 / 关键词 + 概念 AND 过滤 / 概念池成分筛选（`?pool=`，单选）/ 已入概念池个股后置排序 / 分页钳制 / URL 构造；数据集读取在 `lib/server/concept-cards-data.ts`（仅服务端，进程内缓存，按名排除 `concept-pool.json`）。
 - `lib/concept-pool.ts`：概念池纯函数域（环境无关，两端共用，带测试）——`concept-data/concept-pool.json` 解析 / 序列化、create / rename / delete / assign（每股独占一个概念）/ move（拖拽排序）、视图模型 + 代码 → 概念索引；读写与原子写在 `lib/server/concept-pool-data.ts`（仅服务端，写入口 `POST /api/concept-pool`）。
 - `lib/watchlist.ts`：自选收藏 localStorage 存取（行情中心 / 领涨看板共用）。
 - `lib/chart/`：环境无关的图表域逻辑（`ChartTerminal` 命令式控制器、`DataLoader`、分时状态机、纯函数及测试）。对 klinecharts 一律动态 `import()`，**禁止进入服务端模块图**。
-- `lib/server/`：仅服务端（`market-service` 数据源编排、`provider/tencent` 腾讯实现、`trading/` 模拟交易服务域【contract/registry/engine + local（node:sqlite 持久化），/simtrade 账务与回放会话权威结算】、`market-db/` 行情快照库只读访问与领涨看板计算 + `concepts.ts` 概念管理域（**唯一写入口**：短生命周期可写连接事务 + sort normalize，写后失效看板缓存；node:sqlite，dbdata/market.db）、TTLCache、限流、zod、pino），禁止被客户端引用。
+- `lib/server/`：仅服务端（`market-service` 数据源编排、`provider/tencent` 腾讯实现、`trading/` 模拟交易服务域【contract/registry/engine + local（node:sqlite 持久化），/simtrade 账务与回放会话权威结算】、`market-db/` 行情快照库只读访问与领涨看板计算 + `twins.ts` 走势趋同数据服务（timeshare_daily 读取 + 5min 缓存） + `concepts.ts` 概念管理域（**唯一写入口**：短生命周期可写连接事务 + sort normalize，写后失效看板缓存；node:sqlite，dbdata/market.db）、TTLCache、限流、zod、pino），禁止被客户端引用。
 - `lib/trading/`：模拟交易域（环境无关，两端共用，均带测试）——`rules.ts` 买卖规则纯函数（标的准入、涨跌停、费用、下单校验、成交价）；`events.ts` 用户交易事件 + 事件引擎（init_order / select_side / place_order → 规则校验 → 成交，初始化默认委托最大可买，客户端 /trade 与服务端 /simtrade 共用管线）；`account.ts` 账务纯函数（整手买入、T+1、权益）+ localStorage 持久化；`replay.ts` 回放引擎纯函数；`messages.ts` 交易消息目录（code → `'中文|English'` 双语文案单一来源，`msg()` 支持 `{key}` 插值——rules/engine/组件共用，服务端拒单与客户端预检口径一致）；`protocol.ts` + `sim-api.ts` 为 /api/sim 传输协议与客户端请求封装。
 - `proxy.ts` / `instrumentation*.ts`：边缘 404 与 `x-request-id` 注入、启动日志与优雅停机。
 

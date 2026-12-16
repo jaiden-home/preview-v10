@@ -8,6 +8,7 @@ import type {
   QuoteSnapshot
 } from './types'
 import type { BoardData } from '../screener/types'
+import type { TwinGroup } from '../radar/twins'
 
 /** 客户端 BFF 请求封装（失败返回 null / 空数组，由调用方兜底） */
 
@@ -83,6 +84,33 @@ export const fetchBoardRequest = async (refresh = false): Promise<BoardFetchResu
     }
     const message = (data as { error?: { message?: string } })?.error?.message
     return { ok: false, message: message ?? '看板数据请求失败|Board request failed' }
+  } catch {
+    return { ok: false, message: '网络异常，请稍后重试|Network error, please retry' }
+  }
+}
+
+export type TwinsFetchResult = { ok: true; group: TwinGroup } | { ok: false; message: string }
+
+/** 走势趋同数据（/api/radar；refresh=true 绕过服务端缓存重算，message 为双语目录格式文案） */
+export const fetchTwinsRequest = async (refresh = false): Promise<TwinsFetchResult> => {
+  try {
+    const response = await fetch(`/api/radar${refresh ? '?refresh=1' : ''}`)
+    const data: unknown = await response.json().catch(() => null)
+    if (response.ok && data != null && Array.isArray((data as TwinGroup).members)) {
+      return { ok: true, group: data as TwinGroup }
+    }
+    const code = (data as { error?: { code?: string } })?.error?.code
+    if (code === 'twins_date_unavailable') {
+      return { ok: false, message: '所选日期无分时数据|No timeshare data for the date' }
+    }
+    if (code === 'twins_unavailable') {
+      return {
+        ok: false,
+        message:
+          '暂无分时数据，请先运行 npm run maintain 落库后刷新|No timeshare data yet — run npm run maintain, then refresh'
+      }
+    }
+    return { ok: false, message: '走势趋同数据请求失败|Twins request failed' }
   } catch {
     return { ok: false, message: '网络异常，请稍后重试|Network error, please retry' }
   }
