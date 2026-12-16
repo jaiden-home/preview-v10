@@ -5,9 +5,10 @@
 //   ② 候选池按范围取，异动对标大盘（残差 = 个股曲线 − 全市场均值曲线，剔除大盘共振后的独立走势）：
 //      abnormal-up = 收盘上涨且异动；abnormal-down = 收盘下跌且异动；all = 全部有效曲线。异动 = 任一：
 //      残差振幅 ≥ ampFactor × 当日残差振幅中位数（随市况自适应）/ 残差 5 分钟快速涨跌 ≥ fastMin / 超额收盘 |残差收盘| ≥ excessMin / 量比 ≥ volRatioMin
-//   ③ 相似度 = Pearson 曲线相关 × min(振幅)/max(振幅)——形状要像、振幅也要接近（纯相关会把"同形不同幅"排前）
-//   ④ 聚类 = 贪心紧密团生长：按"紧密邻居数"从密到疏选种子 → 候选逐个加入，要求与组内平均相似度 ≥ tau 且最低 ≥ tau − 0.15
-//      → 成员 ≥ minSize 才成组（上限 maxSize），无人匹配的归"未入组"
+//   ③ 相似度 = 最佳时移相关（k-Shape SBD 口径：零时移 Pearson 与 ±8 分钟时移取大，5 分钟平滑曲线上计算）× 振幅因子
+//      (1 − ampWeight × (1 − 振幅比))——形状要像（容忍急拉错开几分钟）、振幅接近但轻度软化（ampWeight 0.8）
+//   ④ 聚类 = 平均连接层次聚类（NN-chain，确定性）在合并高度 ≤ 1 − tau 处切树 → 60 只封顶 → 未入组股按与整组均值 ≥ tau − 0.05 回填
+//      → 紧凑度修剪（逐个移除：成员均值 < tau − 0.10 或最低 < tau − 0.15）→ 不足 minSize 解散
 //   ⑤ 排序 = 组按平均涨幅降序（同幅按组内均得分），组内成员按涨幅降序（同幅按组内得分）
 
 export interface TwinThresholds {
@@ -32,14 +33,30 @@ export interface TwinClusterRules {
   minSize: number
   /** 单组成员上限（超出部分留作后续组的种子） */
   maxSize: number
-  /** 入组门槛（固定标准档 0.80；用户 12-16 要求只保留一档）：与组内成员平均相似度 ≥ tau，且最低 ≥ tau − MIN_SLACK */
+  /** 入组门槛（固定标准档 0.80；用户 12-16 要求只保留一档）：层次聚类在合并距离 ≤ 1 − tau 处切树 */
   tau: number
+  /**
+   * 振幅权重（0~1）：相似度 = 形状 × (1 − ampWeight × (1 − 振幅比))。
+   * 1 = 振幅比线性相乘（华培 7.75% vs 蓝黛 9.1% 的 0.85 比会把 0.97 的形状压到 0.80 以下）；
+   * 0.8 = 轻微软化：华培–蓝黛回到组内，隆盛（13.8% vs 9.1%，比 0.66）仍在外
+   */
+  ampWeight: number
 }
 
-export const TWIN_CLUSTER_RULES: TwinClusterRules = { minSize: 3, maxSize: 60, tau: 0.8 }
+export const TWIN_CLUSTER_RULES: TwinClusterRules = { minSize: 3, maxSize: 60, tau: 0.8, ampWeight: 0.8 }
 
-/** 最低相似度相对 tau 的容差 */
+/** 相似度：平滑窗口（分钟）与时移搜索半径（分钟）；大池降采样阈值；时移搜索前置过滤（零时移相关 ≥ tau − 该值） */
+const SMOOTH_WINDOW = 5
+const MAX_LAG_MINUTES = 8
+const LARGE_POOL = 1000
+const LAG_PREFILTER = 0.3
+const LAG_PREFILTER_LARGE = 0.2
+/** 聚类容差：回填均值 ≥ tau − REASSIGN_SLACK；修剪：成员均值 < tau − MEAN_SLACK 或最低 < tau − MIN_SLACK 移出 */
+const REASSIGN_SLACK = 0.05
+const MEAN_SLACK = 0.1
 const MIN_SLACK = 0.15
+/** 浮点容差（0.8 − 0.1 = 0.7000000000000001 这类边界） */
+const EPS = 1e-9
 
 /** 快速涨跌窗口（分钟） */
 const FAST_WINDOW = 5
@@ -277,23 +294,121 @@ export const pearsonAt = (z: Float32Array, t: number, i: number, j: number): num
   return dot / t
 }
 
-/** 全池两两相似度矩阵（对称，对角 1）：score = 曲线相关 × 振幅比；O(n²·length) */
-export const twinScoreMatrix = (pool: TwinCurve[], z: Float32Array, length: number): Float32Array => {
+/** 平滑：中心滑动平均（窗口 5 分钟，两端缩窗），压低分钟噪声后再比形状 */
+export const smoothSeries = (s: ArrayLike<number>, length: number, window = SMOOTH_WINDOW): Float64Array => {
+  const out = new Float64Array(length)
+  const half = window >> 1
+  for (let i = 0; i < length; i++) {
+    const lo = Math.max(0, i - half)
+    const hi = Math.min(length - 1, i + half)
+    let sum = 0
+    for (let j = lo; j <= hi; j++) sum += s[j] ?? 0
+    out[i] = sum / (hi - lo + 1)
+  }
+  return out
+}
+
+/**
+ * 最佳时移相关（k-Shape 的 SBD 口径：1 − SBD = 最大归一化互相关）：
+ * a[i] ↔ b[i+lag]，lag ∈ [−maxLag, maxLag]，重叠段做 Pearson（系数归一化），取最大值。
+ * 容忍急拉 / 跳水错开几分钟——零时移 Pearson 会把这种判成"不像"。
+ */
+export const bestLagCorrelation = (
+  a: ArrayLike<number>,
+  b: ArrayLike<number>,
+  length: number,
+  maxLag: number
+): number => {
+  let best = -1
+  for (let lag = -maxLag; lag <= maxLag; lag++) {
+    const i0 = Math.max(0, -lag)
+    const i1 = Math.min(length, length - lag)
+    const m = i1 - i0
+    if (m < 2) continue
+    // 单遍累加：Pearson = (Σxy − m·ma·mb) / sqrt((Σx² − m·ma²)(Σy² − m·mb²))
+    let sa = 0
+    let sb = 0
+    let saa = 0
+    let sbb = 0
+    let sab = 0
+    for (let i = i0; i < i1; i++) {
+      const x = a[i] ?? 0
+      const y = b[i + lag] ?? 0
+      sa += x
+      sb += y
+      saa += x * x
+      sbb += y * y
+      sab += x * y
+    }
+    const va = saa - (sa * sa) / m
+    const vb = sbb - (sb * sb) / m
+    const c = va > 1e-12 && vb > 1e-12 ? (sab - (sa * sb) / m) / Math.sqrt(va * vb) : -1
+    if (c > best) best = c
+  }
+  return best
+}
+
+/**
+ * 全池两两相似度矩阵（对称，对角 1）：score = 最佳时移相关（零时移 Pearson 与 ±maxLag 取大）× 振幅比，
+ * 在 5 分钟平滑曲线上计算；振幅比保持线性（用户 12-15 拍板：形状像且振幅接近）。
+ * 大池（> LARGE_POOL 只）时移搜索按 2 分钟降采样；零时移相关 < tau − LAG_PREFILTER 的配对跳过时移搜索。
+ */
+export const twinScoreMatrix = (
+  pool: TwinCurve[],
+  length: number,
+  rules: TwinClusterRules = TWIN_CLUSTER_RULES
+): Float32Array => {
   const n = pool.length
   const t = Math.max(1, length)
+  const tau = rules.tau
+  const step = n > LARGE_POOL ? 2 : 1
+  const maxLag = Math.ceil(MAX_LAG_MINUTES / step)
+  // 大池时移搜索更省：零时移相关 < tau − 0.2 的配对不算时移（它们几乎不可能靠错开几分钟越过 0.8）
+  const prefilter = tau - (n > LARGE_POOL ? LAG_PREFILTER_LARGE : LAG_PREFILTER)
+  const td = Math.ceil(t / step)
+  const smoothed: Float64Array[] = new Array(n)
+  const down: Float64Array[] = new Array(n)
+  const amps = new Float64Array(n)
+  const z = new Float32Array(n * t)
+  for (let i = 0; i < n; i++) {
+    const s = smoothSeries(pool[i]?.s ?? new Float64Array(0), length)
+    smoothed[i] = s
+    const d = new Float64Array(td)
+    let hi = -Infinity
+    let lo = Infinity
+    let mean = 0
+    for (let k = 0; k < t; k++) {
+      const v = s[k] ?? 0
+      d[(k / step) | 0] = v
+      if (v > hi) hi = v
+      if (v < lo) lo = v
+      mean += v
+    }
+    down[i] = d
+    amps[i] = hi - lo
+    mean /= t
+    let variance = 0
+    for (let k = 0; k < t; k++) variance += ((s[k] ?? 0) - mean) ** 2
+    const sd = Math.sqrt(variance / t) || 1
+    for (let k = 0; k < t; k++) z[i * t + k] = ((s[k] ?? 0) - mean) / sd
+  }
   const score = new Float32Array(n * n)
   for (let i = 0; i < n; i++) {
     score[i * n + i] = 1
-    const ai = pool[i]?.m.amp ?? 0
+    const ai = amps[i] ?? 0
     const a = i * t
     for (let j = i + 1; j < n; j++) {
       let dot = 0
       const b = j * t
       for (let k = 0; k < t; k++) dot += (z[a + k] ?? 0) * (z[b + k] ?? 0)
-      const c = dot / t
-      const aj = pool[j]?.m.amp ?? 0
+      let shape = dot / t
+      if (shape >= prefilter && maxLag > 0) {
+        const lagged = bestLagCorrelation(down[i]!, down[j]!, td, maxLag)
+        if (lagged > shape) shape = lagged
+      }
+      const aj = amps[j] ?? 0
       const ratio = Math.max(ai, aj) > 0 ? Math.min(ai, aj) / Math.max(ai, aj) : 1
-      const v = c * ratio
+      const v = shape * (1 - rules.ampWeight * (1 - ratio))
       score[i * n + j] = v
       score[j * n + i] = v
     }
@@ -302,82 +417,195 @@ export const twinScoreMatrix = (pool: TwinCurve[], z: Float32Array, length: numb
 }
 
 /**
- * 贪心紧密团生长：
- *   密度 = 与多少只股相似度 ≥ tau（一次算完，静态）→ 按密度降序（同密度按下标）取未分配股做种子
- *   → 候选 = 种子的紧密邻居（≥ tau 且未分配）→ 每轮挑"与当前成员平均相似度最高"且 均值 ≥ tau、最低 ≥ tau − 0.15 的候选加入
- *   → 新成员加入后候选集收窄为"与新成员 ≥ tau − 0.15"的交集 → 成员 ≥ minSize 成组（≤ maxSize），否则该种子标记不再做种子
+ * 平均连接层次聚类（NN-chain，确定性、无种子顺序效应）+ 切树 + 回填 + 修剪：
+ *   ① D = 1 − score；NN-chain 递归合并互为最近邻的两簇（Lance-Williams 平均连接），记录每次合并高度
+ *   ② 按高度排序，合并高度 ≤ 1 − tau 的并起来 = 切树得到的初始簇
+ *   ③ 超过 maxSize 的簇保留组内均分最高的 maxSize 只，其余释放
+ *   ④ 回填：小簇成员 + 释放股，按"与各成组簇的平均相似度"最高者排序，均值 ≥ tau − REASSIGN_SLACK 且簇未满则加入
+ *   ⑤ 修剪：成员与组内其余成员 均值 < tau − MEAN_SLACK 或 最低 < tau − MIN_SLACK 的移出
+ *   ⑥ 不足 minSize 的簇解散；最终不在任何组里的 = 未入组
  */
-export const growTwinClusters = (
+export const clusterTwins = (
   score: Float32Array,
   n: number,
   rules: TwinClusterRules = TWIN_CLUSTER_RULES
-): { groups: number[][]; ungrouped: number } => {
+): { groups: number[][]; ungrouped: number[] } => {
+  if (n === 0) {
+    return { groups: [], ungrouped: [] }
+  }
   const { minSize, maxSize, tau } = rules
-  const minTau = tau - MIN_SLACK
-  const density = new Uint32Array(n)
+  const sim = (i: number, j: number): number => score[i * n + j] ?? 0
+  // ① 距离矩阵 + NN-chain
+  const dist = new Float32Array(n * n)
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
-      if ((score[i * n + j] ?? 0) >= tau) {
-        density[i] += 1
-        density[j] += 1
-      }
+      const d = 1 - sim(i, j)
+      dist[i * n + j] = d
+      dist[j * n + i] = d
     }
   }
-  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => density[b]! - density[a]! || a - b)
-  const taken = new Uint8Array(n)
-  const seeded = new Uint8Array(n)
-  const groups: number[][] = []
-  for (const seed of order) {
-    if (taken[seed] === 1 || seeded[seed] === 1) {
+  const active = new Uint8Array(n).fill(1)
+  const size = new Float32Array(n).fill(1)
+  const merges: Array<[number, number, number]> = []
+  const chain: number[] = []
+  let remaining = n
+  while (remaining > 1) {
+    if (chain.length === 0) {
+      for (let i = 0; i < n; i++) {
+        if (active[i] === 1) {
+          chain.push(i)
+          break
+        }
+      }
+    }
+    const a = chain[chain.length - 1] ?? 0
+    let b = -1
+    let bd = Infinity
+    for (let c = 0; c < n; c++) {
+      if (c === a || active[c] === 0) continue
+      const d = dist[a * n + c] ?? 0
+      if (d < bd) {
+        bd = d
+        b = c
+      }
+    }
+    if (b < 0) break
+    if (chain.length >= 2 && chain[chain.length - 2] === b) {
+      const s = Math.min(a, b)
+      const t = Math.max(a, b)
+      merges.push([s, t, dist[a * n + b] ?? 0])
+      const total = (size[s] ?? 0) + (size[t] ?? 0)
+      for (let c = 0; c < n; c++) {
+        if (c === s || c === t || active[c] === 0) continue
+        const d = ((size[s] ?? 0) * (dist[s * n + c] ?? 0) + (size[t] ?? 0) * (dist[t * n + c] ?? 0)) / total
+        dist[s * n + c] = d
+        dist[c * n + s] = d
+      }
+      size[s] = total
+      active[t] = 0
+      remaining--
+      chain.pop()
+      chain.pop()
+    } else {
+      chain.push(b)
+    }
+  }
+  // ② 按高度排序后切树
+  merges.sort((x, y) => x[2] - y[2] || x[0] - y[0] || x[1] - y[1])
+  const parent = Array.from({ length: n }, (_, i) => i)
+  const find = (x: number): number => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x] ?? 0] ?? 0
+      x = parent[x] ?? 0
+    }
+    return x
+  }
+  for (const [a, b, d] of merges) {
+    if (d <= 1 - tau + EPS) {
+      const ra = find(a)
+      const rb = find(b)
+      if (ra !== rb) parent[rb] = ra
+    }
+  }
+  const byRoot = new Map<number, number[]>()
+  for (let i = 0; i < n; i++) {
+    const r = find(i)
+    const list = byRoot.get(r)
+    if (list) list.push(i)
+    else byRoot.set(r, [i])
+  }
+  /** c 与 members 的平均相似度（c 已是成员时排除自身；除数为实际计入的成员数） */
+  const meanTo = (c: number, members: number[]): number => {
+    let sum = 0
+    let count = 0
+    for (const m of members) {
+      if (m === c) continue
+      sum += sim(c, m)
+      count++
+    }
+    return count === 0 ? 1 : sum / count
+  }
+  // ③ 封顶
+  const released: number[] = []
+  const kept: number[][] = []
+  for (const c of byRoot.values()) {
+    const members = c.sort((x, y) => x - y)
+    if (members.length <= maxSize) {
+      kept.push(members)
       continue
     }
-    seeded[seed] = 1
-    if (density[seed]! < minSize - 1) {
-      continue
-    }
-    const members = [seed]
-    taken[seed] = 1
-    let candidates: number[] = []
-    for (let j = 0; j < n; j++) {
-      if (j !== seed && taken[j] === 0 && (score[seed * n + j] ?? 0) >= tau) candidates.push(j)
-    }
-    while (candidates.length > 0 && members.length < maxSize) {
+    const ranked = members.map((m) => [meanTo(m, members), m] as const).sort((x, y) => y[0] - x[0] || x[1] - y[1])
+    kept.push(
+      ranked
+        .slice(0, maxSize)
+        .map((x) => x[1])
+        .sort((x, y) => x - y)
+    )
+    released.push(...ranked.slice(maxSize).map((x) => x[1]))
+  }
+  // ④ 回填：不足 minSize 的簇解散进候选
+  const stable: number[][] = []
+  const candidates: number[] = [...released]
+  for (const g of kept) {
+    if (g.length >= minSize) stable.push(g)
+    else candidates.push(...g)
+  }
+  const attempts = candidates
+    .map((c) => {
       let best = -1
       let bestMean = -Infinity
-      for (const c of candidates) {
+      for (let k = 0; k < stable.length; k++) {
+        const m = meanTo(c, stable[k] ?? [])
+        if (m > bestMean) {
+          bestMean = m
+          best = k
+        }
+      }
+      return { c, k: best, m: bestMean }
+    })
+    .sort((x, y) => y.m - x.m || x.c - y.c)
+  for (const { c, k, m } of attempts) {
+    const target = k >= 0 ? stable[k] : undefined
+    if (target && m >= tau - REASSIGN_SLACK - EPS && target.length < maxSize) {
+      target.push(c)
+    }
+  }
+  // ⑤ 修剪：逐个移除"与组内均值 < tau − MEAN_SLACK 或最低 < tau − MIN_SLACK"里均值最低的成员，重算直到紧凑
+  const groups: number[][] = []
+  for (const initial of stable) {
+    const g = [...initial].sort((x, y) => x - y)
+    while (g.length > 2) {
+      let worst = -1
+      let worstMean = Infinity
+      for (let i = 0; i < g.length; i++) {
+        const c = g[i] ?? 0
         let sum = 0
         let min = Infinity
-        for (const m of members) {
-          const v = score[c * n + m] ?? 0
+        for (const m of g) {
+          if (m === c) continue
+          const v = sim(c, m)
           sum += v
           if (v < min) min = v
         }
-        const mean = sum / members.length
-        if (mean >= tau && min >= minTau && mean > bestMean) {
-          bestMean = mean
-          best = c
+        const mean = sum / (g.length - 1)
+        if (
+          (mean < tau - MEAN_SLACK - EPS || min < tau - MIN_SLACK - EPS) &&
+          (mean < worstMean || (mean === worstMean && c > (g[worst] ?? -1)))
+        ) {
+          worstMean = mean
+          worst = i
         }
       }
-      if (best < 0) {
-        break
-      }
-      taken[best] = 1
-      members.push(best)
-      const last = best
-      candidates = candidates.filter((j) => j !== last && (score[last * n + j] ?? 0) >= minTau)
+      if (worst < 0) break
+      g.splice(worst, 1)
     }
-    if (members.length >= minSize) {
-      groups.push(members)
-    } else {
-      for (const m of members) {
-        taken[m] = 0
-      }
-    }
+    if (g.length >= minSize) groups.push(g)
   }
-  let ungrouped = 0
-  for (let i = 0; i < n; i++) {
-    if (taken[i] === 0) ungrouped++
-  }
+  // ⑥ 未入组 = 不在任何成组簇里
+  const inGroup = new Uint8Array(n)
+  for (const g of groups) for (const m of g) inGroup[m] = 1
+  const ungrouped: number[] = []
+  for (let i = 0; i < n; i++) if (inGroup[i] === 0) ungrouped.push(i)
   return { groups, ungrouped }
 }
 
@@ -529,9 +757,10 @@ export const computeTwins = (
       benchmark
     }
   }
+  // 原始曲线 z-score 仅供组内相关统计；相似度矩阵在平滑 + 最佳时移口径下计算
   const z = zNormalize(pool, length)
-  const score = twinScoreMatrix(pool, z, length)
-  const { groups: rawGroups, ungrouped } = growTwinClusters(score, pool.length, rules)
+  const score = twinScoreMatrix(pool, length, rules)
+  const { groups: rawGroups, ungrouped } = clusterTwins(score, pool.length, rules)
   const groups: TwinCluster[] = rawGroups
     .map((members): TwinCluster => {
       let scoreSum = 0
@@ -575,7 +804,15 @@ export const computeTwins = (
       }
     })
     .sort((a, b) => b.avgClose - a.avgClose || b.score - a.score || b.size - a.size)
-  return { length, universeSize: curves.length, poolSize: pool.length, groups, ungrouped, market, benchmark }
+  return {
+    length,
+    universeSize: curves.length,
+    poolSize: pool.length,
+    groups,
+    ungrouped: ungrouped.length,
+    market,
+    benchmark
+  }
 }
 
 /** 指定组的曲线视图（成员沿用组的涨幅降序 + 各自分钟曲线） */

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bestLagCorrelation,
   clusterCurves,
+  clusterTwins,
   computeTwins,
   curveMetrics,
-  growTwinClusters,
   minuteLabel,
   pctSeriesFromPoints,
+  smoothSeries,
   timeShareAxis,
   TWIN_CLUSTER_RULES,
   type TwinCandidate
@@ -120,8 +122,27 @@ describe('curveMetrics', () => {
   })
 })
 
-describe('growTwinClusters', () => {
-  it('紧密团成组、小组不成组、外围股留作未入组', () => {
+describe('smoothSeries / bestLagCorrelation', () => {
+  it('中心滑动平均：窗口 3，两端缩窗', () => {
+    const s = Float64Array.from([0, 0, 0, 10, 0, 0, 0])
+    const out = smoothSeries(s, 7, 3)
+    expect(Array.from(out).map((v) => Math.round(v * 100) / 100)).toEqual([0, 0, 3.33, 3.33, 3.33, 0, 0])
+  })
+
+  it('最佳时移相关：同一脉冲错开 3 分钟，零时移相关低、±5 分钟内取到 ≈1', () => {
+    const a = new Float64Array(40)
+    const b = new Float64Array(40)
+    a[10] = 1
+    b[13] = 1
+    expect(bestLagCorrelation(a, b, 40, 0)).toBeLessThan(0.5)
+    expect(bestLagCorrelation(a, b, 40, 5)).toBeGreaterThan(0.95)
+    // 超出搜索半径 → 仍只看零时移
+    expect(bestLagCorrelation(a, b, 40, 2)).toBeLessThan(0.5)
+  })
+})
+
+describe('clusterTwins', () => {
+  it('紧密团成组、小组不成组、外围股留作未入组（输出未入组下标）', () => {
     const score = matrix(
       [
         [0, 1, 2, 3],
@@ -131,38 +152,61 @@ describe('growTwinClusters', () => {
       0.4,
       7
     )
-    const r = growTwinClusters(score, 7, { ...TWIN_CLUSTER_RULES, minSize: 3 })
-    expect(r.groups).toHaveLength(1)
-    expect([...r.groups[0]!].sort()).toEqual([0, 1, 2, 3])
-    expect(r.ungrouped).toBe(3) // 4/5 只有两只 + 外围 6
-    const loose = growTwinClusters(score, 7, { ...TWIN_CLUSTER_RULES, minSize: 2 })
-    expect(loose.groups.map((g) => [...g].sort())).toEqual([
+    const r = clusterTwins(score, 7, { ...TWIN_CLUSTER_RULES, minSize: 3 })
+    expect(r.groups).toEqual([[0, 1, 2, 3]])
+    expect(r.ungrouped).toEqual([4, 5, 6]) // 4/5 只有两只 + 外围 6
+    const loose = clusterTwins(score, 7, { ...TWIN_CLUSTER_RULES, minSize: 2 })
+    expect(loose.groups).toEqual([
       [0, 1, 2, 3],
       [4, 5]
     ])
-    expect(loose.ungrouped).toBe(1)
+    expect(loose.ungrouped).toEqual([6])
   })
 
-  it('maxSize 封顶后余下成员留作后续种子（不足 minSize 则未入组）', () => {
+  it('maxSize 封顶：保留组内均分最高的 maxSize 只，其余回填失败后未入组', () => {
     const score = matrix([[0, 1, 2, 3, 4]], 0.9, 0.3, 5)
-    const r = growTwinClusters(score, 5, { minSize: 3, maxSize: 3, tau: 0.8 })
+    const r = clusterTwins(score, 5, { ...TWIN_CLUSTER_RULES, minSize: 3, maxSize: 3 })
     expect(r.groups).toEqual([[0, 1, 2]])
-    expect(r.ungrouped).toBe(2)
+    expect(r.ungrouped).toEqual([3, 4])
   })
 
-  it('链式相似不并入：A~B、B~C 但 A≁C 时 C 被最低相似度门槛拒绝', () => {
+  it('链式相似不并入：A~B、B~C 但 A≁C（平均连接下 C 与 {A,B} 均距超切树阈值）', () => {
     const m = new Float32Array(9)
     m[0] = m[4] = m[8] = 1
     m[1] = m[3] = 0.9 // 0~1
     m[5] = m[7] = 0.9 // 1~2
     m[2] = m[6] = 0.5 // 0~2
-    const r = growTwinClusters(m, 3, { minSize: 2, maxSize: 60, tau: 0.8 })
-    expect(r.groups).toEqual([[1, 0]])
-    expect(r.ungrouped).toBe(1)
+    const r = clusterTwins(m, 3, { ...TWIN_CLUSTER_RULES, minSize: 2 })
+    expect(r.groups).toEqual([[0, 1]])
+    expect(r.ungrouped).toEqual([2])
+  })
+
+  it('回填：切树外的股与整组均值 ≥ tau − 0.05 则加入，略低则未入组', () => {
+    // 0/1/2 紧密 0.95；3 对三只 0.76 → 回填；4 对三只 0.74 → 未入组
+    const score = matrix([[0, 1, 2]], 0.95, 0.3, 5)
+    for (const k of [0, 1, 2]) {
+      score[3 * 5 + k] = score[k * 5 + 3] = 0.76
+      score[4 * 5 + k] = score[k * 5 + 4] = 0.74
+    }
+    score[3 * 5 + 4] = score[4 * 5 + 3] = 0.75
+    const r = clusterTwins(score, 5, { ...TWIN_CLUSTER_RULES })
+    expect(r.groups).toEqual([[0, 1, 2, 3]])
+    expect(r.ungrouped).toEqual([4])
+  })
+
+  it('修剪：回填进来的成员若与组内某只最低相似度 < tau − 0.30，逐个移除均值最低者直到紧凑', () => {
+    // 3 与 1 像（0.95）、与 2 较像（0.90）但与 0 只有 0.45：均值 0.77 可回填，最低 0.45 < 0.5 → 3 被修剪
+    const score = matrix([[0, 1, 2]], 0.95, 0.3, 4)
+    score[3 * 4 + 1] = score[1 * 4 + 3] = 0.95
+    score[3 * 4 + 2] = score[2 * 4 + 3] = 0.9
+    score[3 * 4 + 0] = score[0 * 4 + 3] = 0.45
+    const r = clusterTwins(score, 4, { ...TWIN_CLUSTER_RULES })
+    expect(r.groups).toEqual([[0, 1, 2]])
+    expect(r.ungrouped).toEqual([3])
   })
 
   it('空池 → 无组', () => {
-    expect(growTwinClusters(new Float32Array(0), 0)).toEqual({ groups: [], ungrouped: 0 })
+    expect(clusterTwins(new Float32Array(0), 0)).toEqual({ groups: [], ungrouped: [] })
   })
 })
 

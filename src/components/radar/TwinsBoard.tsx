@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { useLocale } from '@/components/terminal/useLocale'
 import { guessCnMarket } from '@/lib/chart/utils'
 import { boardOf, type CardBoard } from '@/lib/concept-cards'
@@ -18,8 +18,13 @@ const BOARD_LABEL: Record<CardBoard, string> = {
 /** 叠加图最多绘制的个股曲线数（组均值仍用全部成员计算） */
 const MAX_LINES = 50
 
-/** 迷你分时（120×44 viewBox）：零轴虚线 + 涨跌幅折线 + 线下淡色衬底；纵轴含 0 基准 */
-const sparkOf = (s: number[]): { line: string; area: string; base: number } => {
+const pct = (x: number): string => `${x >= 0 ? '+' : ''}${x.toFixed(2)}%`
+const pnlClass = (x: number): string => (x > 0 ? 'up' : x < 0 ? 'down' : 'flat')
+
+/** 迷你分时（120×44 viewBox）：零轴虚线 + 涨跌幅折线 + 线下淡色衬底；纵轴含 0 基准；pts 供悬停十字线定位 */
+const sparkOf = (
+  s: number[]
+): { line: string; area: string; base: number; pts: ReadonlyArray<readonly [number, number]> } => {
   const W = 120
   const H = 44
   let lo = 0
@@ -43,8 +48,106 @@ const sparkOf = (s: number[]): { line: string; area: string; base: number } => {
           .map(([px, py]) => `L${px.toFixed(1)},${py.toFixed(1)}`)
           .join('') +
         `L${W},${H}L0,${H}Z`
-  return { line, area, base: y(0) }
+  return { line, area, base: y(0), pts }
 }
+
+type Translate = (s: string) => string
+
+/** 成员票据：身份 · 迷你分时（悬停显示分钟时间 / 涨跌幅 / 分钟价）· 现价 + 涨跌幅徽章 · 元信息；整卡深链 */
+const TwinTicket = memo(function TwinTicket({ m, t }: { m: TwinMemberCurve; t: Translate }) {
+  const [hover, setHover] = useState<number | null>(null)
+  const spark = useMemo(() => sparkOf(m.s), [m.s])
+  const board = boardOf(m.code)
+  const up = m.close >= 0
+  /** 指针横移 → 最近分钟下标（viewBox 120 宽等比换算） */
+  const onSparkMove = (event: React.PointerEvent<SVGSVGElement>): void => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (rect.width <= 0) {
+      return
+    }
+    const i = Math.round(((event.clientX - rect.left) / rect.width) * (m.s.length - 1))
+    setHover(Math.min(m.s.length - 1, Math.max(0, i)))
+  }
+  const hp = hover != null ? spark.pts[hover] : undefined
+  const hv = hover != null ? (m.s[hover] ?? 0) : 0
+  // 分钟价 = 昨收 × (1 + 分钟涨跌幅)，昨收由现价 / (1 + 收盘涨跌幅) 反推
+  const hPrice = m.price != null && m.close > -100 ? (m.price / (1 + m.close / 100)) * (1 + hv / 100) : null
+  return (
+    <Link
+      className="radar-twin-ticket"
+      href={`/dashboard?symbol=${guessCnMarket(m.code)}${m.code}`}
+      title={t(`${m.name} ${m.code} · 点击打开行情|Open quote`)}
+    >
+      <div className="radar-twin-id">
+        <span className="radar-twin-name">{m.name}</span>
+        <span className="radar-twin-sub">
+          <span className={`cc-board cc-board-${board}`}>{t(BOARD_LABEL[board])}</span>
+          <span className="num radar-twin-code">{m.code}</span>
+        </span>
+      </div>
+      <div className="radar-twin-spark-wrap">
+        <svg
+          className="radar-twin-spark"
+          viewBox="0 0 120 44"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          onPointerMove={onSparkMove}
+          onPointerLeave={() => setHover(null)}
+        >
+          <line
+            className="radar-twin-spark-base"
+            x1="0"
+            x2="120"
+            y1={spark.base.toFixed(1)}
+            y2={spark.base.toFixed(1)}
+          />
+          <path className={`radar-twin-spark-area${up ? '' : ' neg'}`} d={spark.area} />
+          <polyline className={`radar-twin-spark-line${up ? '' : ' neg'}`} points={spark.line} />
+          {hp ? (
+            <>
+              <line className="radar-twin-spark-cross" x1={hp[0].toFixed(1)} x2={hp[0].toFixed(1)} y1="0" y2="44" />
+              <circle
+                className={`radar-twin-spark-dot${hv >= 0 ? '' : ' neg'}`}
+                cx={hp[0].toFixed(1)}
+                cy={hp[1].toFixed(1)}
+                r="3"
+              />
+            </>
+          ) : null}
+        </svg>
+        {hp ? (
+          <span
+            className={`radar-twin-tip num ${pnlClass(hv)}`}
+            style={{ left: `${(hp[0] / 120) * 100}%` }}
+            role="tooltip"
+          >
+            {minuteLabel(hover ?? 0)} · {pct(hv)}
+            {hPrice == null ? '' : ` · ${hPrice.toFixed(2)}`}
+          </span>
+        ) : null}
+      </div>
+      <div className="radar-twin-nums">
+        <span className="num radar-twin-price">{m.price == null ? '-' : m.price.toFixed(2)}</span>
+        <span className={`num radar-twin-chg${up ? '' : ' neg'}`}>{pct(m.close)}</span>
+      </div>
+      <div className="radar-twin-meta">
+        <span>{m.concept ?? '-'}</span>
+        <span>
+          {t('振幅|Amp')} <span className="num">{m.amp.toFixed(2)}%</span>
+        </span>
+        <span>
+          {t('5分|5-min')} <span className={`num ${pnlClass(m.maxUp)}`}>{pct(m.maxUp)}</span>
+        </span>
+        <span>
+          {t('量比|Vol')} <span className="num">{m.volRatio == null ? '-' : m.volRatio.toFixed(1)}</span>
+        </span>
+        <span>
+          {t('得分|Score')} <span className="num">{m.score.toFixed(3)}</span>
+        </span>
+      </div>
+    </Link>
+  )
+})
 
 interface Props {
   view: RadarTwinsView
@@ -61,8 +164,6 @@ export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
   const group = selected.index >= 0 ? groups[selected.index] : undefined
   const curves = selected.members
 
-  const pct = (x: number): string => `${x >= 0 ? '+' : ''}${x.toFixed(2)}%`
-  const pnlClass = (x: number): string => (x > 0 ? 'up' : x < 0 ? 'down' : 'flat')
   const grouped = groups.reduce((acc, g) => acc + g.size, 0)
   const coverage = view.poolSize > 0 ? Math.round((grouped / view.poolSize) * 100) : 0
 
@@ -140,62 +241,14 @@ export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
     all: t('全部有效曲线|all stocks')
   }[view.scope]
   const caliber = t(
-    `相似度 = 曲线相关 × 振幅比 · 入组：与组内均值 ≥ ${r.tau.toFixed(2)} 且最低 ≥ ${(r.tau - 0.15).toFixed(2)} · ${r.minSize}~${r.maxSize} 只成组 · 组与成员按涨幅降序 · 候选池：${scopeLabel}${view.scope === 'all' ? '' : `，${abnormalRule}`}|similarity = curve correlation × amplitude ratio · join: mean ≥ ${r.tau.toFixed(2)} and min ≥ ${(r.tau - 0.15).toFixed(2)} · groups of ${r.minSize}~${r.maxSize} · groups & members sorted by change · pool: ${scopeLabel}${view.scope === 'all' ? '' : `, ${abnormalRule}`}`
+    `相似度 = 最佳时移相关 × 振幅因子 · 入组：平均连接层次聚类在组均距 ≤ ${r.tau.toFixed(2)} 处切树，回填 ≥ ${(r.tau - 0.05).toFixed(2)}，成员最低 ≥ ${(r.tau - 0.15).toFixed(2)} · ${r.minSize}~${r.maxSize} 只成组 · 组与成员按涨幅降序 · 候选池：${scopeLabel}${view.scope === 'all' ? '' : `，${abnormalRule}`}|similarity = best-lag correlation × amplitude factor · average-linkage cut at ${r.tau.toFixed(2)}, backfill ≥ ${(r.tau - 0.05).toFixed(2)}, member min ≥ ${(r.tau - 0.15).toFixed(2)} · groups of ${r.minSize}~${r.maxSize} · groups & members sorted by change · pool: ${scopeLabel}${view.scope === 'all' ? '' : `, ${abnormalRule}`}`
   )
 
   const renderTickets = (list: TwinMemberCurve[]) => (
     <div className="radar-twins-list" aria-label={t('趋同组成员|Group members')}>
-      {list.map((m) => {
-        const spark = sparkOf(m.s)
-        const board = boardOf(m.code)
-        const up = m.close >= 0
-        return (
-          <Link
-            key={m.code}
-            className="radar-twin-ticket"
-            href={`/dashboard?symbol=${guessCnMarket(m.code)}${m.code}`}
-            title={t(`${m.name} ${m.code} · 点击打开行情|Open quote`)}
-          >
-            <div className="radar-twin-id">
-              <span className="radar-twin-name">{m.name}</span>
-              <span className="radar-twin-sub">
-                <span className={`cc-board cc-board-${board}`}>{t(BOARD_LABEL[board])}</span>
-                <span className="num radar-twin-code">{m.code}</span>
-              </span>
-            </div>
-            <svg className="radar-twin-spark" viewBox="0 0 120 44" preserveAspectRatio="none" aria-hidden="true">
-              <line
-                className="radar-twin-spark-base"
-                x1="0"
-                x2="120"
-                y1={spark.base.toFixed(1)}
-                y2={spark.base.toFixed(1)}
-              />
-              <path className={`radar-twin-spark-area${up ? '' : ' neg'}`} d={spark.area} />
-              <polyline className={`radar-twin-spark-line${up ? '' : ' neg'}`} points={spark.line} />
-            </svg>
-            <div className="radar-twin-nums">
-              <span className="num radar-twin-price">{m.price == null ? '-' : m.price.toFixed(2)}</span>
-              <span className={`num radar-twin-chg${up ? '' : ' neg'}`}>{pct(m.close)}</span>
-            </div>
-            <div className="radar-twin-meta">
-              <span>{m.concept ?? '-'}</span>
-              <span>
-                {t('振幅|Amp')} <span className="num">{m.amp.toFixed(2)}%</span>
-              </span>
-              <span>
-                {t('5分|5-min')} <span className={`num ${pnlClass(m.maxUp)}`}>{pct(m.maxUp)}</span>
-              </span>
-              <span>
-                {t('量比|Vol')} <span className="num">{m.volRatio == null ? '-' : m.volRatio.toFixed(1)}</span>
-              </span>
-              <span>
-                {t('得分|Score')} <span className="num">{m.score.toFixed(3)}</span>
-              </span>
-            </div>
-          </Link>
-        )
-      })}
+      {list.map((m) => (
+        <TwinTicket key={m.code} m={m} t={t} />
+      ))}
     </div>
   )
 

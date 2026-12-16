@@ -5846,8 +5846,9 @@ body {
   margin-top: 14px;
 }
 
-/* 票据：12×14 内边距（移动端 10×12），三列行 + 底行元信息；行距 6 / 列距 14 */
+/* 票据：12×14 内边距（移动端 10×12），三列行 + 底行元信息；行距 6 / 列距 14；悬停时置顶让分钟提示盖住上一行 */
 #app .radar-twin-ticket {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas:
@@ -5868,6 +5869,7 @@ body {
 
 #app .radar-twin-ticket:hover,
 #app .radar-twin-ticket:focus-visible {
+  z-index: 2;
   border-color: var(--tb-active);
 }
 
@@ -5902,11 +5904,56 @@ body {
   color: var(--tb-text-sub);
 }
 
-#app .radar-twin-spark {
+/* 迷你分时容器：固定 128×48 占住网格列，悬停十字线 / 分钟提示相对它定位 */
+#app .radar-twin-spark-wrap {
   grid-area: spark;
-  display: block;
+  position: relative;
   width: 128px;
   height: 48px;
+}
+
+#app .radar-twin-spark {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  /* 触屏：纵向滚动穿透，横向滑动取分钟 */
+  touch-action: pan-y;
+}
+
+/* 悬停十字线 + 当前分钟点（点色按当日涨跌） */
+#app .radar-twin-spark-cross {
+  stroke: var(--tb-text-sub);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+#app .radar-twin-spark-dot {
+  fill: var(--tb-bg);
+  stroke: var(--up);
+  stroke-width: 1.5;
+}
+
+#app .radar-twin-spark-dot.neg {
+  stroke: var(--down);
+}
+
+/* 分钟提示：时间 · 涨跌幅 · 分钟价，浮在迷你分时上方，跟随指针横坐标（left 由组件动态写入） */
+#app .radar-twin-tip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 3;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--tb-text);
+  background-color: var(--tb-bg);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 #app .radar-twin-spark-base {

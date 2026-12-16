@@ -112,7 +112,7 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
   - `schemas.ts` / `env.ts`：zod 接口参数校验与环境变量解析。
   - `api.ts` / `logger.ts`：路由层公共封装与 pino 结构化日志。
 - `screener/`：领涨看板视图类型域（环境无关，两端共用）——`types.ts` 看板元信息 + 概念热力 + 领涨股行视图模型（SSR 与 /api/screener/board 共用）。
-- `radar/`：走势趋同纯函数域（环境无关，带测试）——`twins.ts` 腾讯分时点解析 → 分钟涨跌幅曲线 → 候选池（按范围：异动上涨 / 异动下跌 / 全部）→ 相似度 = 曲线相关 × 振幅比 → 贪心紧密团生长（均值 ≥ tau 且最低 ≥ tau−0.15）→ 组与成员按涨幅降序；`RadarTwinsView` 视图模型 SSR 与 /api/radar 共用。
+- `radar/`：走势趋同纯函数域（环境无关，带测试）——`twins.ts` 腾讯分时点解析 → 分钟涨跌幅曲线 → 候选池（按范围：异动上涨 / 异动下跌 / 全部）→ 相似度 = 最佳时移相关（k-Shape SBD 口径）× 振幅因子 → 平均连接层次聚类（NN-chain + 切树 + 回填 + 修剪）→ 组与成员按涨幅降序；`RadarTwinsView` 视图模型 SSR 与 /api/radar 共用。
 - 根级文件：`fundamental.ts`（基本面展示回溯与信息表格渲染）、`i18n.ts`（中英双语文案，`#en-US` hash 兼容原 SPA）、`watchlist.ts`（自选收藏 localStorage 存取，行情中心 / 领涨看板共用）、`concepts.ts`（概念管理视图类型（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构，/admin/concepts 与 /api/admin/concepts 共用）、`concept-cards.ts`（概念卡片视图类型域（环境无关，两端共用，带测试）——个股 JSON 规范化 / 全字段检索串 / 关键词 + 概念 AND 过滤 / 已入概念池个股后置排序 / 分页钳制 / URL 构造，/concepts 服务端与客户端共用）、`concept-pool.ts`（概念池纯函数域（环境无关，两端共用，带测试）——文件解析 / 序列化、create / rename / delete / assign（每股独占一个概念）、视图模型（股票名补全）+ 代码 → 概念索引）。
 
 ## scripts/
