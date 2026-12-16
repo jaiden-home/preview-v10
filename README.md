@@ -54,13 +54,15 @@ npm run build
 node .next/standalone/server.js
 ```
 
-Docker：
+Docker（Node 24 standalone 镜像；market.db / concept-data 不进镜像，运行时挂载宿主机目录）：
 
 ```bash
-docker build -t klinecharts-preview .
-docker run -p 3000:3000 klinecharts-preview
-# 容器内置 HEALTHCHECK（/api/healthz）
+docker compose up -d --build        # 构建并启动应用（HEALTHCHECK /api/healthz），http://<host>:3000
+docker compose up -d maintain       # 维护循环：每 MAINTAIN_INTERVAL 秒跑一次 npm run maintain（默认 3600）
+docker compose run --rm maintain node scripts/task.mjs run sync:timeshare -- --status   # 手动一次性任务
 ```
+
+挂载与权限：`./dbdata`、`./concept-data`、`./scripts` 以 bind mount 进容器；Linux 宿主机若三者属主非 1000，在同目录 `.env` 写 `UID=<id -u>` / `GID=<id -g>`（SQLite WAL 需要目录写权限）。详见 `docker-compose.yml` 头注。
 
 ## 可用脚本
 
@@ -158,20 +160,24 @@ docker run -p 3000:3000 klinecharts-preview
 
 ## 部署
 
-- **Docker**：多阶段构建（deps → build → runner），standalone 产物 + 非 root 用户 + `HEALTHCHECK`（`/api/healthz`）
-- **CI/CD**（GitHub Actions）：`quality`（format/lint/typecheck/unit）→ `e2e`（构建 + Playwright）→ `docker`（main 分支构建镜像，GHA 缓存）
+- **Docker**：多阶段构建（deps → build → runner，`node:24-alpine`），standalone 产物 + 非 root 用户 + `HEALTHCHECK`（`/api/healthz`）；`.dockerignore` 排除 `dbdata/`（1.9G 快照库）、`concept-data/`、`scripts/`，数据与维护脚本一律由 `docker-compose.yml` 挂载（`app` 服务 + `maintain` 维护循环，profile 隔离）
+- **CI/CD**（GitHub Actions，规划）：`quality`（format/lint/typecheck/unit）→ `e2e`（构建 + Playwright）→ `docker`（main 分支构建镜像，GHA 缓存）
 - **可观测性**：pino 结构化日志、`x-request-id` 中间件关联、启动/停机日志；多实例部署时将进程内缓存与限流替换为 Redis 即可（接口已收敛在 `lib/server`）
 
 ### 环境变量
 
-| 变量                    | 默认                              | 说明                 |
-| ----------------------- | --------------------------------- | -------------------- |
-| `PORT` / `HOSTNAME`     | `3000` / `0.0.0.0`                | 服务监听             |
-| `LOG_LEVEL`             | `info`                            | pino 级别            |
-| `UPSTREAM_TIMEOUT_MS`   | `5000`                            | 上游请求超时         |
-| `CACHE_QUOTE_TTL_MS` 等 | 见 `lib/server/env.ts`            | 各接口缓存 TTL       |
-| `RATE_LIMIT_PER_MINUTE` | `240`                             | 每 IP 每分钟请求上限 |
-| `SITE_URL`              | `https://preview.klinecharts.com` | metadata base        |
+| 变量                    | 默认                              | 说明                                                          |
+| ----------------------- | --------------------------------- | ------------------------------------------------------------- |
+| `PORT` / `HOSTNAME`     | `3000` / `0.0.0.0`                | 服务监听（容器内须显式设 `HOSTNAME=0.0.0.0`，compose 已处理） |
+| `MARKET_DB_PATH`        | `./dbdata/market.db`              | 行情快照库（只读；相对进程工作目录）                          |
+| `SIM_TRADING_DB_PATH`   | `./dbdata/sim-trading.db`         | 模拟交易账务库（可写）                                        |
+| `TZ`                    | 容器内 `Asia/Shanghai`            | 交易日 / 收盘判定按本地时间                                   |
+| `PORT` / `HOSTNAME`     | `3000` / `0.0.0.0`                | 服务监听                                                      |
+| `LOG_LEVEL`             | `info`                            | pino 级别                                                     |
+| `UPSTREAM_TIMEOUT_MS`   | `5000`                            | 上游请求超时                                                  |
+| `CACHE_QUOTE_TTL_MS` 等 | 见 `lib/server/env.ts`            | 各接口缓存 TTL                                                |
+| `RATE_LIMIT_PER_MINUTE` | `240`                             | 每 IP 每分钟请求上限                                          |
+| `SITE_URL`              | `https://preview.klinecharts.com` | metadata base                                                 |
 
 ## 已知限制
 

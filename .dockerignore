@@ -2,13 +2,23 @@ node_modules
 .next
 .git
 .github
+.husky
+.trae
 e2e
 tests
 playwright-report
 test-results
 coverage
 dist
+backups
+# 行情快照库（1.9G）与概念卡片数据集运行时挂载，不进构建上下文（也避免 standalone 文件追踪拷入）
+dbdata
+concept-data
+# 维护任务脚本由 maintain 容器挂载宿主机 ./scripts（含 task_runs.json 状态）
+scripts
 *.md
+tsconfig.tsbuildinfo
 Dockerfile
+docker-compose.yml
 .dockerignore
 .env*

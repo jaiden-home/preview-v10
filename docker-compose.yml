@@ -1,0 +1,69 @@
+# 自托管编排（在仓库根目录执行；Node 24 standalone 镜像 + 宿主机数据挂载）
+#
+#   docker compose up -d --build                 # 构建并启动应用（HEALTHCHECK /api/healthz），默认 http://<host>:3000
+#   docker compose up -d maintain                # 启动维护循环：每 MAINTAIN_INTERVAL 秒跑一次 npm run maintain（幂等；盘中快照、收盘后终值）
+#   docker compose run --rm maintain node scripts/task.mjs run sync:timeshare -- --status   # 手动一次性任务（同镜像、同挂载）
+#   docker compose logs -f maintain              # 查看维护日志
+#
+# 数据全部留在宿主机（bind mount）：
+#   ./dbdata        market.db（应用只读 + maintain 写，WAL）+ sim-trading.db（应用写入）
+#   ./concept-data  概念卡片 JSON + concept-pool.json（/concepts 页写入；sync:concepts 读取）
+#   ./scripts       维护任务脚本 + task_runs.json 状态（maintain 容器使用）
+# 权限：容器默认以 UID:GID 1000 运行（镜像 node 用户）。Linux 宿主机若 dbdata/concept-data/scripts 属主不是 1000，
+#   在同目录 .env 写入 UID=<id -u> GID=<id -g>（或 chown -R 1000:1000 三个目录）；SQLite WAL 需要对目录有写权限。
+#   macOS Docker Desktop 下任意 uid 均可；但其 bind mount 上的 SQLite WAL 跨容器锁偶有问题，生产请用 Linux 宿主机。
+# 端口：HOST_PORT 宿主机端口（默认 3000）；BIND_ADDR 绑定地址（默认 0.0.0.0，仅局域网可设 192.168.x.x）。
+
+services:
+  app:
+    build: .
+    image: stock-sim:latest
+    container_name: stock-sim
+    restart: unless-stopped
+    ports:
+      - '${BIND_ADDR:-0.0.0.0}:${HOST_PORT:-3000}:3000'
+    environment:
+      TZ: Asia/Shanghai
+      # Next standalone server.js 以 HOSTNAME 作监听地址；容器默认注入容器 ID，这里显式覆盖为 0.0.0.0
+      HOSTNAME: 0.0.0.0
+      PORT: '3000'
+      MARKET_DB_PATH: ./dbdata/market.db
+      SIM_TRADING_DB_PATH: ./dbdata/sim-trading.db
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ./dbdata:/app/dbdata
+      - ./concept-data:/app/concept-data
+    user: '${UID:-1000}:${GID:-1000}'
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  # 维护任务（npm run maintain：kline-daily → timeshare → leaders）。不随 `up` 默认启动（profile 隔离），
+  # 避免每次维护（timeshare 全量 ≈ 4.4k 次上游请求）在不必要的机器上定时触发。
+  maintain:
+    image: stock-sim:latest
+    profiles: ['maintain']
+    container_name: stock-sim-maintain
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      MARKET_DB_PATH: ./dbdata/market.db
+      MAINTAIN_INTERVAL: ${MAINTAIN_INTERVAL:-3600}
+    volumes:
+      - ./dbdata:/app/dbdata
+      - ./concept-data:/app/concept-data
+      - ./scripts:/app/scripts
+    user: '${UID:-1000}:${GID:-1000}'
+    # 循环：启动即跑一次，之后每 MAINTAIN_INTERVAL 秒一次；任务失败不退出容器
+    #（$$ 为 compose 变量转义：容器内 shell 看到 $? / ${MAINTAIN_INTERVAL} / $(date)）
+    command:
+      - sh
+      - -c
+      - 'while true; do echo "[maintain] $$(date "+%F %T") run"; node scripts/task.mjs run maintain || echo "[maintain] exited with $$?"; sleep "$${MAINTAIN_INTERVAL:-3600}"; done'
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
