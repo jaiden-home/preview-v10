@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { useLocale } from '@/components/terminal/useLocale'
 import { guessCnMarket } from '@/lib/chart/utils'
 import { boardOf, type CardBoard } from '@/lib/concept-cards'
-import { minuteLabel, type TwinGroup } from '@/lib/radar/twins'
+import { minuteLabel, type RadarTwinsView, type TwinMemberCurve } from '@/lib/radar/twins'
 
 const BOARD_LABEL: Record<CardBoard, string> = {
   'sh-main': '沪主板|SH Main',
@@ -14,6 +14,9 @@ const BOARD_LABEL: Record<CardBoard, string> = {
   star: '科创板|STAR',
   bse: '北交所|BSE'
 }
+
+/** 叠加图最多绘制的个股曲线数（组均值仍用全部成员计算） */
+const MAX_LINES = 50
 
 /** 迷你分时（120×44 viewBox）：零轴虚线 + 涨跌幅折线 + 线下淡色衬底；纵轴含 0 基准 */
 const sparkOf = (s: number[]): { line: string; area: string; base: number } => {
@@ -43,20 +46,31 @@ const sparkOf = (s: number[]): { line: string; area: string; base: number } => {
   return { line, area, base: y(0) }
 }
 
-/** 选股雷达 · 走势趋同：统计带 + 分钟曲线叠加图（十字光标取值）+ 成员表 */
-export default function TwinsBoard({ group }: { group: TwinGroup }) {
+interface Props {
+  view: RadarTwinsView
+  /** 切组请求在途（保留旧图，读数行提示） */
+  switching: boolean
+  onSelectGroup: (index: number) => void
+}
+
+/** 选股雷达 · 走势趋同分组：统计带 + 组切换 chips + 选中组分钟曲线叠加图（十字光标取值）+ 成员票据 */
+export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
   const { t } = useLocale()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
-  const { members, market, length } = group
+  const { market, length, groups, selected } = view
+  const group = selected.index >= 0 ? groups[selected.index] : undefined
+  const curves = selected.members
 
   const pct = (x: number): string => `${x >= 0 ? '+' : ''}${x.toFixed(2)}%`
   const pnlClass = (x: number): string => (x > 0 ? 'up' : x < 0 ? 'down' : 'flat')
+  const grouped = groups.reduce((acc, g) => acc + g.size, 0)
+  const coverage = view.poolSize > 0 ? Math.round((grouped / view.poolSize) * 100) : 0
 
   // 纵轴量程：成员 + 全市场均值曲线的极值取整刻度（含 0 基准）
   const [lo, hi] = useMemo((): [number, number] => {
     let min = Math.min(0, ...market)
     let max = Math.max(0, ...market)
-    for (const m of members) {
+    for (const m of curves) {
       for (const v of m.s) {
         if (v < min) min = v
         if (v > max) max = v
@@ -68,7 +82,7 @@ export default function TwinsBoard({ group }: { group: TwinGroup }) {
     const norm = rawStep / mag
     const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag
     return [Math.floor(min / step) * step, Math.ceil(max / step) * step]
-  }, [members, market])
+  }, [curves, market])
 
   // 坐标：viewBox 600×200，内缩留边给描边与圆点
   const pt = (i: number, v: number): [number, number] => [
@@ -83,12 +97,14 @@ export default function TwinsBoard({ group }: { group: TwinGroup }) {
           .join(',')
       )
       .join(' ')
-  const meanAt = (i: number): number => members.reduce((acc, m) => acc + (m.s[i] ?? 0), 0) / Math.max(1, members.length)
+  const meanAt = (i: number): number =>
+    curves.length === 0 ? 0 : curves.reduce((acc, m) => acc + (m.s[i] ?? 0), 0) / curves.length
   const meanCurve = Array.from({ length }, (_, i) => meanAt(i))
+  const lines = curves.length > MAX_LINES ? curves.slice(0, MAX_LINES) : curves
   const rangeAt = (i: number): [number, number] => {
     let min = Infinity
     let max = -Infinity
-    for (const m of members) {
+    for (const m of curves) {
       const v = m.s[i] ?? 0
       if (v < min) min = v
       if (v > max) max = v
@@ -112,184 +128,269 @@ export default function TwinsBoard({ group }: { group: TwinGroup }) {
     setHoverIdx(Math.min(length - 1, Math.max(0, i)))
   }
 
-  const th = group.thresholds
+  const th = view.thresholds
+  const r = view.rules
+  const b = view.benchmark
+  const abnormalRule = t(
+    `异动（对标大盘，残差 = 个股 − 全市场均值）任一：残差振幅 ≥ ${th.ampFactor}× 中位数（今日 ≈ ${b.ampCutoff.toFixed(2)}%）/ 残差 5 分钟涨跌 ≥ ${th.fastMin}% / 超额收盘 ≥ ${th.excessMin}% / 量比 ≥ ${th.volRatioMin} 倍|abnormal vs market (residual = stock − market mean), any: residual amplitude ≥ ${th.ampFactor}× median (today ≈ ${b.ampCutoff.toFixed(2)}%) / residual 5-min move ≥ ${th.fastMin}% / excess close ≥ ${th.excessMin}% / volume ratio ≥ ${th.volRatioMin}x`
+  )
+  const scopeLabel = {
+    'abnormal-up': t(`收盘上涨且异动|closed up and abnormal`),
+    'abnormal-down': t(`收盘下跌且异动|closed down and abnormal`),
+    all: t('全部有效曲线|all stocks')
+  }[view.scope]
   const caliber = t(
-    `相似度 = 曲线相关 × 振幅比 · 候选池：收盘上涨且 振幅≥${th.ampMin}% / 5分钟涨跌≥${th.fastMin}% / 量比≥${th.volRatioMin} 倍 任一|Similarity = curve correlation × amplitude ratio · pool: closed up with amplitude ≥${th.ampMin}% / 5-min move ≥${th.fastMin}% / volume ratio ≥${th.volRatioMin}x (any)`
+    `相似度 = 曲线相关 × 振幅比 · 入组：与组内均值 ≥ ${r.tau.toFixed(2)} 且最低 ≥ ${(r.tau - 0.15).toFixed(2)} · ${r.minSize}~${r.maxSize} 只成组 · 组与成员按涨幅降序 · 候选池：${scopeLabel}${view.scope === 'all' ? '' : `，${abnormalRule}`}|similarity = curve correlation × amplitude ratio · join: mean ≥ ${r.tau.toFixed(2)} and min ≥ ${(r.tau - 0.15).toFixed(2)} · groups of ${r.minSize}~${r.maxSize} · groups & members sorted by change · pool: ${scopeLabel}${view.scope === 'all' ? '' : `, ${abnormalRule}`}`
+  )
+
+  const renderTickets = (list: TwinMemberCurve[]) => (
+    <div className="radar-twins-list" aria-label={t('趋同组成员|Group members')}>
+      {list.map((m) => {
+        const spark = sparkOf(m.s)
+        const board = boardOf(m.code)
+        const up = m.close >= 0
+        return (
+          <Link
+            key={m.code}
+            className="radar-twin-ticket"
+            href={`/dashboard?symbol=${guessCnMarket(m.code)}${m.code}`}
+            title={t(`${m.name} ${m.code} · 点击打开行情|Open quote`)}
+          >
+            <div className="radar-twin-id">
+              <span className="radar-twin-name">{m.name}</span>
+              <span className="radar-twin-sub">
+                <span className={`cc-board cc-board-${board}`}>{t(BOARD_LABEL[board])}</span>
+                <span className="num radar-twin-code">{m.code}</span>
+              </span>
+            </div>
+            <svg className="radar-twin-spark" viewBox="0 0 120 44" preserveAspectRatio="none" aria-hidden="true">
+              <line
+                className="radar-twin-spark-base"
+                x1="0"
+                x2="120"
+                y1={spark.base.toFixed(1)}
+                y2={spark.base.toFixed(1)}
+              />
+              <path className={`radar-twin-spark-area${up ? '' : ' neg'}`} d={spark.area} />
+              <polyline className={`radar-twin-spark-line${up ? '' : ' neg'}`} points={spark.line} />
+            </svg>
+            <div className="radar-twin-nums">
+              <span className="num radar-twin-price">{m.price == null ? '-' : m.price.toFixed(2)}</span>
+              <span className={`num radar-twin-chg${up ? '' : ' neg'}`}>{pct(m.close)}</span>
+            </div>
+            <div className="radar-twin-meta">
+              <span>{m.concept ?? '-'}</span>
+              <span>
+                {t('振幅|Amp')} <span className="num">{m.amp.toFixed(2)}%</span>
+              </span>
+              <span>
+                {t('5分|5-min')} <span className={`num ${pnlClass(m.maxUp)}`}>{pct(m.maxUp)}</span>
+              </span>
+              <span>
+                {t('量比|Vol')} <span className="num">{m.volRatio == null ? '-' : m.volRatio.toFixed(1)}</span>
+              </span>
+              <span>
+                {t('得分|Score')} <span className="num">{m.score.toFixed(3)}</span>
+              </span>
+            </div>
+          </Link>
+        )
+      })}
+    </div>
   )
 
   return (
     <>
-      <section className="trade-card screen-overview radar-twins-overview" aria-label={t('数据总览|Overview')}>
+      <section className="trade-card screen-overview" aria-label={t('数据总览|Overview')}>
         <div className="screen-stat">
-          <span className="screen-stat-k">{t('异动池|Abnormal pool')}</span>
-          <span className="screen-stat-v num">{group.poolSize}</span>
-        </div>
-        <div className="screen-stat">
-          <span className="screen-stat-k">{t('组内得分|Group score')}</span>
-          <span className="screen-stat-v num">{group.score.toFixed(3)}</span>
-        </div>
-        <div className="screen-stat">
-          <span className="screen-stat-k">{t('曲线相关 均值 / 最低|Correlation avg / min')}</span>
+          <span className="screen-stat-k">{t('大盘 异动门槛|Market · cutoff')}</span>
           <span className="screen-stat-v num">
-            {group.corr.toFixed(3)} / {group.minCorr.toFixed(3)}
+            <span className={pnlClass(view.benchmark.close)}>{pct(view.benchmark.close)}</span> ·{' '}
+            {view.benchmark.ampCutoff.toFixed(1)}%
           </span>
         </div>
         <div className="screen-stat">
-          <span className="screen-stat-k">{t('振幅区间|Amplitude range')}</span>
+          <span className="screen-stat-k">{t('候选池|Pool')}</span>
+          <span className="screen-stat-v num">{view.poolSize}</span>
+        </div>
+        <div className="screen-stat">
+          <span className="screen-stat-k">{t('趋同组|Groups')}</span>
+          <span className="screen-stat-v num">{groups.length}</span>
+        </div>
+        <div className="screen-stat">
+          <span className="screen-stat-k">{t('入组 覆盖率|Grouped coverage')}</span>
           <span className="screen-stat-v num">
-            {group.ampMin.toFixed(1)}% ~ {group.ampMax.toFixed(1)}%
+            {grouped} · {coverage}%
           </span>
         </div>
         <div className="screen-stat">
-          <span className="screen-stat-k">{t('平均收盘|Avg close')}</span>
-          <span className={`screen-stat-v num ${pnlClass(group.avgClose)}`}>{pct(group.avgClose)}</span>
+          <span className="screen-stat-k">{t('最大组|Largest')}</span>
+          <span className="screen-stat-v num">{groups[0]?.size ?? 0}</span>
         </div>
+        <div className="screen-stat">
+          <span className="screen-stat-k">{t('未入组|Ungrouped')}</span>
+          <span className="screen-stat-v num">{view.ungrouped}</span>
+        </div>
+        {group ? (
+          <div className="screen-stat">
+            <span className="screen-stat-k">
+              {t(`选中组 #${selected.index + 1} 均分 / 相关|Group #${selected.index + 1} score / corr`)}
+            </span>
+            <span className="screen-stat-v num">
+              {group.score.toFixed(3)} / {group.corr.toFixed(3)}
+            </span>
+          </div>
+        ) : null}
       </section>
 
-      <section className="trade-card radar-twins" aria-label={t('走势趋同|Trend twins')}>
+      <section
+        className="trade-card radar-twins"
+        aria-label={t('走势趋同分组|Trend twin groups')}
+        aria-busy={switching}
+      >
         <div className="radar-twins-head">
-          <span className="radar-twins-title">
-            {t(`走势趋同 Top ${members.length}|Trend twins top ${members.length}`)}
-            <span className="screen-hit-count num">{t(`${group.universeSize} 只中选|of ${group.universeSize}`)}</span>
-          </span>
+          <h2 className="radar-twins-title">
+            {group
+              ? t(
+                  `趋同组 #${selected.index + 1} · ${group.size} 只 · 均分 ${group.score.toFixed(3)}|Group #${selected.index + 1} · ${group.size} stocks · score ${group.score.toFixed(3)}`
+                )
+              : t('走势趋同分组|Trend twin groups')}
+          </h2>
           <span className="radar-twins-caliber">{caliber}</span>
         </div>
 
-        <div className="radar-twins-chart">
-          <div
-            className="strategy-curve-readout"
-            title={t('悬停 / 横滑曲线查看分钟取值|Hover or swipe the curve for minute values')}
-          >
-            {hoverValid ? (
-              <>
-                <span className="num strategy-curve-readout-date">{minuteLabel(hoverIdx ?? 0)}</span>
-                <span className="strategy-curve-readout-row">
+        {groups.length > 0 ? (
+          <div className="radar-group-chips" role="tablist" aria-label={t('切换趋同组|Switch group')}>
+            {groups.map((g, i) => (
+              <button
+                key={i}
+                type="button"
+                role="tab"
+                aria-selected={i === selected.index}
+                className={`radar-group-chip${i === selected.index ? ' active' : ''}`}
+                onClick={() => onSelectGroup(i)}
+              >
+                <span className="radar-group-chip-id num">#{i + 1}</span>
+                <span className="num">{t(`${g.size} 只|${g.size}`)}</span>
+                <span className="num radar-group-chip-score">{g.score.toFixed(3)}</span>
+                <span className={`num radar-group-chip-close ${pnlClass(g.avgClose)}`}>{pct(g.avgClose)}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {group ? (
+          <>
+            <div className="radar-twins-chart">
+              <div
+                className="strategy-curve-readout"
+                title={t('悬停 / 横滑曲线查看分钟取值|Hover or swipe the curve for minute values')}
+              >
+                {switching ? (
+                  <span className="strategy-curve-readout-hint">{t('切换中…|Switching…')}</span>
+                ) : hoverValid ? (
+                  <>
+                    <span className="num strategy-curve-readout-date">{minuteLabel(hoverIdx ?? 0)}</span>
+                    <span className="strategy-curve-readout-row">
+                      <span className="radar-twins-swatch mean" />
+                      <span>{t('组均值|Group avg')}</span>
+                      <span className={`num ${pnlClass(hoverMean)}`}>{pct(hoverMean)}</span>
+                    </span>
+                    <span className="strategy-curve-readout-row">
+                      <span>{t('组区间|Range')}</span>
+                      <span className={`num ${pnlClass(hoverLo)}`}>{pct(hoverLo)}</span>
+                      <span>{t('至|to')}</span>
+                      <span className={`num ${pnlClass(hoverHi)}`}>{pct(hoverHi)}</span>
+                    </span>
+                    <span className="strategy-curve-readout-row">
+                      <span className="radar-twins-swatch mkt" />
+                      <span>{t('全市场|Market')}</span>
+                      <span className={`num ${pnlClass(market[hoverIdx ?? 0] ?? 0)}`}>
+                        {pct(market[hoverIdx ?? 0] ?? 0)}
+                      </span>
+                    </span>
+                  </>
+                ) : (
+                  <span className="strategy-curve-readout-hint">
+                    {t('悬停 / 横滑曲线查看分钟取值|Hover or swipe the curve for minute values')}
+                  </span>
+                )}
+              </div>
+              <svg
+                className="radar-twins-svg"
+                viewBox="0 0 600 200"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                onPointerMove={onCurveMove}
+                onPointerLeave={() => setHoverIdx(null)}
+              >
+                <line className="radar-twins-zero" x1="0" x2="600" y1={zeroY.toFixed(1)} y2={zeroY.toFixed(1)} />
+                <polyline className="radar-twin-mkt" points={toPoints(market)} />
+                {lines.map((m) => (
+                  <polyline key={m.code} className="radar-twin-line" points={toPoints(m.s)} />
+                ))}
+                <polyline className="radar-twin-mean" points={toPoints(meanCurve)} />
+                {hoverValid && !switching ? (
+                  <>
+                    <line
+                      className="strategy-spark-cross"
+                      x1={hoverX.toFixed(1)}
+                      x2={hoverX.toFixed(1)}
+                      y1="0"
+                      y2="200"
+                    />
+                    <circle
+                      className="strategy-spark-dot hover"
+                      cx={hoverX.toFixed(1)}
+                      cy={pt(hoverIdx ?? 0, hoverMean)[1].toFixed(1)}
+                      r="4"
+                    />
+                  </>
+                ) : null}
+              </svg>
+              <div className="radar-twins-axis">
+                <span className="stat-label num">{t('09:30 开盘|09:30 open')}</span>
+                <span className="stat-label num">{t('11:30 / 13:00 午间|11:30 / 13:00 noon')}</span>
+                <span className="stat-label num">
+                  {t('15:00 收盘|15:00 close')} · {lo}% ~ +{hi}%
+                </span>
+              </div>
+              <div className="radar-twins-legend">
+                <span className="radar-twins-legend-item">
+                  <span className="radar-twins-swatch" />
+                  <span>
+                    {curves.length > MAX_LINES
+                      ? t(
+                          `个股 ${curves.length} 只（图示前 ${MAX_LINES}）|${curves.length} stocks (first ${MAX_LINES} drawn)`
+                        )
+                      : t(`个股 ×${curves.length}|Stocks ×${curves.length}`)}
+                  </span>
+                </span>
+                <span className="radar-twins-legend-item">
                   <span className="radar-twins-swatch mean" />
                   <span>{t('组均值|Group avg')}</span>
-                  <span className={`num ${pnlClass(hoverMean)}`}>{pct(hoverMean)}</span>
                 </span>
-                <span className="strategy-curve-readout-row">
-                  <span>{t('组区间|Range')}</span>
-                  <span className={`num ${pnlClass(hoverLo)}`}>{pct(hoverLo)}</span>
-                  <span>{t('至|to')}</span>
-                  <span className={`num ${pnlClass(hoverHi)}`}>{pct(hoverHi)}</span>
-                </span>
-                <span className="strategy-curve-readout-row">
+                <span className="radar-twins-legend-item">
                   <span className="radar-twins-swatch mkt" />
-                  <span>{t('全市场|Market')}</span>
-                  <span className={`num ${pnlClass(market[hoverIdx ?? 0] ?? 0)}`}>
-                    {pct(market[hoverIdx ?? 0] ?? 0)}
-                  </span>
+                  <span>{t('全市场均值|Market avg')}</span>
                 </span>
-              </>
-            ) : (
-              <span className="strategy-curve-readout-hint">
-                {t('悬停 / 横滑曲线查看分钟取值|Hover or swipe the curve for minute values')}
-              </span>
-            )}
-          </div>
-          <svg
-            className="radar-twins-svg"
-            viewBox="0 0 600 200"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-            onPointerMove={onCurveMove}
-            onPointerLeave={() => setHoverIdx(null)}
-          >
-            <line className="radar-twins-zero" x1="0" x2="600" y1={zeroY.toFixed(1)} y2={zeroY.toFixed(1)} />
-            <polyline className="radar-twin-mkt" points={toPoints(market)} />
-            {members.map((m) => (
-              <polyline key={m.code} className="radar-twin-line" points={toPoints(m.s)} />
-            ))}
-            <polyline className="radar-twin-mean" points={toPoints(meanCurve)} />
-            {hoverValid ? (
-              <>
-                <line className="strategy-spark-cross" x1={hoverX.toFixed(1)} x2={hoverX.toFixed(1)} y1="0" y2="200" />
-                <circle
-                  className="strategy-spark-dot hover"
-                  cx={hoverX.toFixed(1)}
-                  cy={pt(hoverIdx ?? 0, hoverMean)[1].toFixed(1)}
-                  r="4"
-                />
-              </>
-            ) : null}
-          </svg>
-          <div className="radar-twins-axis">
-            <span className="stat-label num">{t('09:30 开盘|09:30 open')}</span>
-            <span className="stat-label num">{t('11:30 / 13:00 午间|11:30 / 13:00 noon')}</span>
-            <span className="stat-label num">
-              {t('15:00 收盘|15:00 close')} · {lo}% ~ +{hi}%
+                <span className="radar-twins-legend-item num">
+                  {t('振幅|Amp')} {group.ampMin.toFixed(1)}% ~ {group.ampMax.toFixed(1)}% · {t('均收|Avg close')}{' '}
+                  <span className={pnlClass(group.avgClose)}>{pct(group.avgClose)}</span> · {t('上涨|Up')}{' '}
+                  {group.upCount}/{group.size}
+                </span>
+              </div>
+            </div>
+            {renderTickets(curves)}
+          </>
+        ) : (
+          <div className="trade-empty">
+            <span className="trade-empty-title">{t('当前范围内没有成组的趋同走势|No twin groups in this scope')}</span>
+            <span className="trade-empty-sub">
+              {t('试试放宽相似度门槛或切换范围|Try a looser similarity threshold or another scope')}
             </span>
           </div>
-          <div className="radar-twins-legend">
-            <span className="radar-twins-legend-item">
-              <span className="radar-twins-swatch" />
-              <span>{t(`个股 ×${members.length}|Stocks ×${members.length}`)}</span>
-            </span>
-            <span className="radar-twins-legend-item">
-              <span className="radar-twins-swatch mean" />
-              <span>{t('组均值|Group avg')}</span>
-            </span>
-            <span className="radar-twins-legend-item">
-              <span className="radar-twins-swatch mkt" />
-              <span>{t('全市场均值|Market avg')}</span>
-            </span>
-          </div>
-        </div>
-
-        <div className="radar-twins-list" aria-label={t('趋同成员|Twin members')}>
-          {members.map((m) => {
-            const spark = sparkOf(m.s)
-            const board = boardOf(m.code)
-            const up = m.close >= 0
-            return (
-              <Link
-                key={m.code}
-                className="radar-twin-ticket"
-                href={`/dashboard?symbol=${guessCnMarket(m.code)}${m.code}`}
-                title={t(`${m.name} ${m.code} · 点击打开行情|Open quote`)}
-              >
-                <div className="radar-twin-id">
-                  <span className="radar-twin-name">{m.name}</span>
-                  <span className="radar-twin-sub">
-                    <span className={`cc-board cc-board-${board}`}>{t(BOARD_LABEL[board])}</span>
-                    <span className="num radar-twin-code">{m.code}</span>
-                  </span>
-                </div>
-                <svg className="radar-twin-spark" viewBox="0 0 120 44" preserveAspectRatio="none" aria-hidden="true">
-                  <line
-                    className="radar-twin-spark-base"
-                    x1="0"
-                    x2="120"
-                    y1={spark.base.toFixed(1)}
-                    y2={spark.base.toFixed(1)}
-                  />
-                  <path className={`radar-twin-spark-area${up ? '' : ' neg'}`} d={spark.area} />
-                  <polyline className={`radar-twin-spark-line${up ? '' : ' neg'}`} points={spark.line} />
-                </svg>
-                <div className="radar-twin-nums">
-                  <span className="num radar-twin-price">{m.price == null ? '-' : m.price.toFixed(2)}</span>
-                  <span className={`num radar-twin-chg${up ? '' : ' neg'}`}>{pct(m.close)}</span>
-                </div>
-                <div className="radar-twin-meta">
-                  <span>{m.concept ?? '-'}</span>
-                  <span>
-                    {t('振幅|Amp')} <span className="num">{m.amp.toFixed(2)}%</span>
-                  </span>
-                  <span>
-                    {t('5分拉升|5-min')} <span className={`num ${pnlClass(m.maxUp)}`}>{pct(m.maxUp)}</span>
-                  </span>
-                  <span>
-                    {t('量比|Vol')} <span className="num">{m.volRatio == null ? '-' : m.volRatio.toFixed(1)}</span>
-                  </span>
-                  <span>
-                    {t('得分|Score')} <span className="num">{m.score.toFixed(3)}</span>
-                  </span>
-                </div>
-              </Link>
-            )
-          })}
-        </div>
+        )}
       </section>
     </>
   )

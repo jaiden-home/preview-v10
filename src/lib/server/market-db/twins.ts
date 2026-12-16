@@ -1,14 +1,35 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { computeTwins, pctSeriesFromPoints, TWIN_RULES, type TwinCandidate, type TwinGroup } from '../../radar/twins'
+import {
+  clusterCurves,
+  computeTwins,
+  pctSeriesFromPoints,
+  TWIN_CLUSTER_RULES,
+  TWIN_RULES,
+  type RadarTwinsView,
+  type TwinCandidate,
+  type TwinClusterResult,
+  type TwinClusterRules,
+  type TwinScope
+} from '../../radar/twins'
 import { TTLCache } from '../cache'
 import { getMarketDb, marketDbExists } from './db'
 
-export type { TwinGroup, TwinMember, TwinResult, TwinThresholds } from '../../radar/twins'
-export { TWIN_RULES } from '../../radar/twins'
+export type {
+  RadarTwinsView,
+  TwinCluster,
+  TwinClusterResult,
+  TwinClusterRules,
+  TwinMember,
+  TwinMemberCurve,
+  TwinScope,
+  TwinThresholds
+} from '../../radar/twins'
+export { TWIN_CLUSTER_RULES, TWIN_RULES } from '../../radar/twins'
 
 // ==================== 走势趋同数据服务（仅服务端，只读查询） ====================
 // 数据源 = timeshare_daily（sync:timeshare 落库的腾讯分时点，本项目唯一自建表）+ kline_daily（量比）
-// + stock_concepts（概念）。曲线 / 候选池 / 相似度 / 选组口径全部在 lib/radar/twins（带测试）。
+// + stock_concepts（概念）。曲线 / 候选池 / 相似度 / 聚类口径全部在 lib/radar/twins（带测试）。
+// 两级视图：聚类结果（全部组的成员指标，无曲线）按 scope 缓存 5min；曲线只按选中组随请求装配。
 
 interface RawRow {
   code: string
@@ -26,11 +47,24 @@ interface DateRow {
   f: number | null
 }
 
+/** 一次聚类计算（按 scope 缓存；rows 保留曲线供按组装配） */
+export interface TwinsComputation {
+  date: string
+  /** true = 收盘终值；false = 盘中快照 */
+  final: boolean
+  scope: TwinScope
+  rules: TwinClusterRules
+  result: TwinClusterResult
+  rows: TwinCandidate[]
+}
+
+/** /api/radar 与 SSR 共用的视图模型见 lib/radar/twins.ts 的 RadarTwinsView（环境无关，客户端 fetch 封装只做类型引用） */
+
 const hasTable = (db: DatabaseSync, name: string): boolean =>
   db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name) != null
 
-/** 读取最近（或指定）交易日的走势趋同组；表缺失 / 该日无分时 / 池为空返回 null */
-export const loadTwins = (db: DatabaseSync, date?: string | null): TwinGroup | null => {
+/** 读取最近（或指定）交易日的分时并聚类（规则固定 TWIN_CLUSTER_RULES）；表缺失 / 该日无分时返回 null */
+export const loadTwins = (db: DatabaseSync, scope: TwinScope, date?: string | null): TwinsComputation | null => {
   if (!hasTable(db, 'timeshare_daily') || !hasTable(db, 'kline_daily')) {
     return null
   }
@@ -88,35 +122,63 @@ export const loadTwins = (db: DatabaseSync, date?: string | null): TwinGroup | n
       lastIdx: series.lastIdx
     })
   }
-  const result = computeTwins(candidates, TWIN_RULES)
+  const result = computeTwins(candidates, scope, TWIN_RULES, TWIN_CLUSTER_RULES)
   if (result == null) {
     return null
   }
-  return { ...result, date: dateRow.d, final: (dateRow.f ?? 0) >= dateRow.n, thresholds: TWIN_RULES }
+  return {
+    date: dateRow.d,
+    final: (dateRow.f ?? 0) >= dateRow.n,
+    scope,
+    rules: TWIN_CLUSTER_RULES,
+    result,
+    rows: candidates
+  }
 }
 
-/** 走势趋同进程内缓存（分时为 EOD 快照 / 盘中快照，5min 复用；SSR 与 API 共享） */
+/** 从聚类结果装配视图（选中组越界时回落到第 0 组；无组时 selected 为空） */
+export const buildTwinsView = (comp: TwinsComputation, groupIndex: number): RadarTwinsView => {
+  const { result, rows } = comp
+  const index = result.groups.length === 0 ? -1 : Math.min(Math.max(0, groupIndex), result.groups.length - 1)
+  const cluster = index >= 0 ? result.groups[index] : undefined
+  return {
+    ...result,
+    date: comp.date,
+    final: comp.final,
+    scope: comp.scope,
+    thresholds: TWIN_RULES,
+    rules: comp.rules,
+    selected: { index, members: cluster ? clusterCurves(rows, result.length, cluster) : [] }
+  }
+}
+
+/** 走势趋同进程内缓存（分时为 EOD 快照 / 盘中快照，按 日期×范围 缓存 5min；SSR 与 API 共享） */
 const TWINS_TTL_MS = 5 * 60 * 1000
-const twinsCache = new TTLCache<TwinGroup | null>({ maxEntries: 4, defaultTtlMs: TWINS_TTL_MS })
+const twinsCache = new TTLCache<TwinsComputation | null>({ maxEntries: 8, defaultTtlMs: TWINS_TTL_MS })
+
+export interface TwinsQuery {
+  scope: TwinScope
+  group: number
+  refresh?: boolean
+  date?: string | null
+}
 
 /** 安全读取（库未复制 / 异常返回 null） */
-export const loadTwinsSafe = (date?: string | null): TwinGroup | null => {
+export const loadTwinsSafe = (scope: TwinScope, date?: string | null): TwinsComputation | null => {
   if (!marketDbExists()) {
     return null
   }
   try {
-    return loadTwins(getMarketDb(), date)
+    return loadTwins(getMarketDb(), scope, date)
   } catch {
     return null
   }
 }
 
-/** 缓存版读取（SSR 首屏与 /api/radar 共用；refresh=true 绕过缓存重算） */
-export const getTwins = (refresh = false, date?: string | null): Promise<TwinGroup | null> => {
-  const key = `market-db:twins:${date ?? 'latest'}`
-  return twinsCache.getOrLoad(
-    refresh ? `${key}:${Date.now()}` : key,
-    () => Promise.resolve(loadTwinsSafe(date)),
-    TWINS_TTL_MS
-  )
+/** 缓存版视图（SSR 首屏与 /api/radar 共用；refresh=true 绕过缓存重算） */
+export const getTwinsView = ({ scope, group, refresh = false, date }: TwinsQuery): Promise<RadarTwinsView | null> => {
+  const key = `market-db:twins:${date ?? 'latest'}:${scope}`
+  return twinsCache
+    .getOrLoad(refresh ? `${key}:${Date.now()}` : key, () => Promise.resolve(loadTwinsSafe(scope, date)), TWINS_TTL_MS)
+    .then((comp) => (comp == null ? null : buildTwinsView(comp, group)))
 }

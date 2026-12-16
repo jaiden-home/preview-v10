@@ -8,7 +8,7 @@ import type {
   QuoteSnapshot
 } from './types'
 import type { BoardData } from '../screener/types'
-import type { TwinGroup } from '../radar/twins'
+import type { RadarTwinsView, TwinScope } from '../radar/twins'
 
 /** 客户端 BFF 请求封装（失败返回 null / 空数组，由调用方兜底） */
 
@@ -89,15 +89,26 @@ export const fetchBoardRequest = async (refresh = false): Promise<BoardFetchResu
   }
 }
 
-export type TwinsFetchResult = { ok: true; group: TwinGroup } | { ok: false; message: string }
+export type TwinsFetchResult = { ok: true; view: RadarTwinsView } | { ok: false; message: string }
 
-/** 走势趋同数据（/api/radar；refresh=true 绕过服务端缓存重算，message 为双语目录格式文案） */
-export const fetchTwinsRequest = async (refresh = false): Promise<TwinsFetchResult> => {
+export interface TwinsQuery {
+  scope: TwinScope
+  /** 选中组下标 */
+  group: number
+  refresh?: boolean
+}
+
+/** 走势趋同分组（/api/radar；入组门槛固定为标准档；refresh=true 绕过服务端缓存重算，message 为双语目录格式文案） */
+export const fetchTwinsRequest = async (q: TwinsQuery): Promise<TwinsFetchResult> => {
   try {
-    const response = await fetch(`/api/radar${refresh ? '?refresh=1' : ''}`)
+    const params = new URLSearchParams({ scope: q.scope, group: String(q.group) })
+    if (q.refresh) {
+      params.set('refresh', '1')
+    }
+    const response = await fetch(`/api/radar?${params.toString()}`)
     const data: unknown = await response.json().catch(() => null)
-    if (response.ok && data != null && Array.isArray((data as TwinGroup).members)) {
-      return { ok: true, group: data as TwinGroup }
+    if (response.ok && data != null && Array.isArray((data as RadarTwinsView).groups)) {
+      return { ok: true, view: data as RadarTwinsView }
     }
     const code = (data as { error?: { code?: string } })?.error?.code
     if (code === 'twins_date_unavailable') {

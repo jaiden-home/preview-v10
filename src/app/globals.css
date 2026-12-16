@@ -5628,19 +5628,97 @@ body {
 /* ---------------- 选股雷达页（/radar 走势趋同，UI_SPEC §3.21） ---------------- */
 /* 页面骨架复用 .screener-page / .screener-scroll / .screener-main（§3.16）；统计带复用 .screen-overview / .screen-stat */
 
-/* 趋同卡头：标题 + 命中数胶囊 + 口径说明（窄屏换行） */
+/* 趋同卡：.trade-card 默认无内边距（各卡自行声明），此处 12×14（移动端 10×12）与 .screen-overview 同档 */
 #app .radar-twins {
   display: flex;
   flex-direction: column;
+  padding: 12px 14px;
 }
 
-/* 统计带数值与读数行数值：等宽数字（.num 仅表格内生效，此处显式指定） */
-#app .radar-twins-overview .screen-stat-v,
-#app .radar-twins-chart .num {
+/* 页面级数字排版：.num 仅表格内生效，雷达页所有 .num（日期徽标/统计值/读数/票据）显式等宽 */
+#app .radar-page .num {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 
+/* 刷新失败就地提示（看板在位时；次要色 11px，不新增语义色） */
+#app .radar-refresh-error {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--tb-text-sub);
+}
+
+/* 切范围 / 切门槛 / 刷新在途：旧看板降透明度保留，避免闪空 */
+#app .radar-board-pending {
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+/* 趋同组切换 chips（role=tablist）：#序号 · 只数 · 均分 · 均收盘；选中 = 品牌蓝实底白字 */
+#app .radar-group-chips {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+#app .radar-group-chip {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--tb-text);
+  background-color: var(--tb-hover);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+#app .radar-group-chip:hover,
+#app .radar-group-chip:focus-visible {
+  border-color: var(--tb-active);
+}
+
+#app .radar-group-chip-id {
+  font-weight: 600;
+  color: var(--tb-text-sub);
+}
+
+#app .radar-group-chip-score {
+  color: var(--tb-text-sub);
+}
+
+#app .radar-group-chip .up {
+  color: var(--up);
+}
+
+#app .radar-group-chip .down {
+  color: var(--down);
+}
+
+#app .radar-group-chip.active,
+#app .radar-group-chip.active:hover {
+  color: var(--on-solid);
+  background-color: var(--tb-active);
+  border-color: var(--tb-active);
+}
+
+#app .radar-group-chip.active .radar-group-chip-id,
+#app .radar-group-chip.active .radar-group-chip-score,
+#app .radar-group-chip.active .radar-group-chip-close {
+  color: var(--on-solid);
+}
+
+/* 卡头：标题 + 命中数胶囊 + 口径说明（窄屏换行，口径右对齐贴齐内容区） */
 #app .radar-twins-head {
   display: flex;
   flex: none;
@@ -5648,18 +5726,22 @@ body {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 6px 12px;
+  margin-bottom: 12px;
 }
 
 #app .radar-twins-title {
+  margin: 0;
   font-size: 13px;
   font-weight: 600;
+  line-height: 18px;
   color: var(--tb-text);
 }
 
 #app .radar-twins-caliber {
   font-size: 11px;
+  line-height: 16px;
+  text-align: right;
   color: var(--tb-text-sub);
 }
 
@@ -5667,7 +5749,7 @@ body {
 #app .radar-twins-chart {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 #app .radar-twins-svg {
@@ -5723,8 +5805,10 @@ body {
   flex: none;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 6px 14px;
+  padding-top: 2px;
   font-size: 11px;
+  line-height: 16px;
   color: var(--tb-text);
 }
 
@@ -5758,10 +5842,11 @@ body {
 #app .radar-twins-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 8px;
-  margin-top: 10px;
+  gap: 10px;
+  margin-top: 14px;
 }
 
+/* 票据：12×14 内边距（移动端 10×12），三列行 + 底行元信息；行距 6 / 列距 14 */
 #app .radar-twin-ticket {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -5769,8 +5854,8 @@ body {
     'id spark nums'
     'meta meta meta';
   align-items: center;
-  gap: 4px 12px;
-  padding: 10px 12px;
+  gap: 6px 14px;
+  padding: 12px 14px;
   background-color: var(--tb-hover);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -5790,13 +5875,15 @@ body {
   grid-area: id;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 
+/* 名称 14/600 · 行高 20；代码 11 · 行高 16（字号梯度 14 / 12 / 11） */
 #app .radar-twin-name {
   font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5806,24 +5893,20 @@ body {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 6px;
-}
-
-#app .radar-twins-list .num {
-  font-family: var(--font-num);
-  font-variant-numeric: tabular-nums;
+  gap: 8px;
 }
 
 #app .radar-twin-code {
   font-size: 11px;
+  line-height: 16px;
   color: var(--tb-text-sub);
 }
 
 #app .radar-twin-spark {
   grid-area: spark;
   display: block;
-  width: 120px;
-  height: 44px;
+  width: 128px;
+  height: 48px;
 }
 
 #app .radar-twin-spark-base {
@@ -5859,20 +5942,22 @@ body {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: 6px;
 }
 
 #app .radar-twin-price {
   font-size: 14px;
   font-weight: 600;
+  line-height: 20px;
   white-space: nowrap;
 }
 
-/* 涨跌幅实底徽章：涨 = --up 实底 + --on-solid 白字；跌 = --down 实底 */
+/* 涨跌幅实底徽章：12/600 · 行高 18 + 上下 3px（24px 高，字不贴边）；涨 = --up 实底 + --on-solid 白字；跌 = --down 实底 */
 #app .radar-twin-chg {
-  padding: 2px 10px;
-  font-size: 13px;
+  padding: 3px 10px;
+  font-size: 12px;
   font-weight: 600;
+  line-height: 18px;
   white-space: nowrap;
   background-color: var(--up);
   color: var(--on-solid);
@@ -5883,22 +5968,33 @@ body {
   background-color: var(--down);
 }
 
+/* 底行元信息：11px · 行高 16，间距 4×12，可换行 */
 #app .radar-twin-meta {
   grid-area: meta;
   display: flex;
   flex-direction: row;
   flex-wrap: wrap;
-  gap: 2px 12px;
-  font-size: 10px;
+  gap: 4px 12px;
+  font-size: 11px;
+  line-height: 16px;
   color: var(--tb-text-sub);
 }
 
 @media (max-width: 768px) {
+  #app .radar-twins {
+    padding: 10px 12px;
+  }
+
+  #app .radar-twin-ticket {
+    padding: 10px 12px;
+  }
+
   #app .radar-twins-svg {
     height: 180px;
   }
 
   #app .radar-twins-caliber {
     flex-basis: 100%;
+    text-align: left;
   }
 }

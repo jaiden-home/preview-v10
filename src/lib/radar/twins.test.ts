@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
-  TWIN_RULES,
+  clusterCurves,
   computeTwins,
   curveMetrics,
+  growTwinClusters,
   minuteLabel,
   pctSeriesFromPoints,
-  pickTwinGroup,
   timeShareAxis,
+  TWIN_CLUSTER_RULES,
   type TwinCandidate
 } from './twins'
 
 // ==================== 走势趋同纯函数测试 ====================
-// 口径锁定：分钟轴 / 分时点解析 / 曲线统计 / 候选池（收盘上涨 + 异动）/ 相似度（相关 × 振幅比）/ 选组。
+// 口径锁定：分钟轴 / 分时点解析 / 曲线统计 / 候选池范围 / 相似度（相关 × 振幅比）/ 贪心紧密团聚类。
 
 const AXIS = timeShareAxis()
 const T = AXIS.length
@@ -31,6 +32,23 @@ const makeRow = (code: string, scale: number, offset = 0, volRatio: number | nul
     s,
     lastIdx: T - 1
   }
+}
+
+/** 由分组 + 组间相似度构造对称得分矩阵：组内 intra，组间 inter， outsiders 与所有人 out */
+const matrix = (clusters: number[][], intra: number, inter: number, n: number, out = 0.3): Float32Array => {
+  const m = new Float32Array(n * n)
+  for (let i = 0; i < n; i++) m[i * n + i] = 1
+  const of = (i: number): number => clusters.findIndex((c) => c.includes(i))
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const a = of(i)
+      const b = of(j)
+      const v = a >= 0 && a === b ? intra : a < 0 || b < 0 ? out : inter
+      m[i * n + j] = v
+      m[j * n + i] = v
+    }
+  }
+  return m
 }
 
 describe('timeShareAxis', () => {
@@ -102,89 +120,173 @@ describe('curveMetrics', () => {
   })
 })
 
-describe('pickTwinGroup', () => {
-  it('最大权团：完美三元组优先于外围股', () => {
-    // 0/1/2 两两 0.98；3 与所有人仅 0.60
-    const w = [
-      [1, 0.98, 0.98, 0.6],
-      [0.98, 1, 0.98, 0.6],
-      [0.98, 0.98, 1, 0.6],
-      [0.6, 0.6, 0.6, 1]
-    ]
-    const score = new Float32Array(w.flat())
-    const g = pickTwinGroup(score, 4, 3, 5)
-    expect([...g].sort()).toEqual([0, 1, 2])
+describe('growTwinClusters', () => {
+  it('紧密团成组、小组不成组、外围股留作未入组', () => {
+    const score = matrix(
+      [
+        [0, 1, 2, 3],
+        [4, 5]
+      ],
+      0.95,
+      0.4,
+      7
+    )
+    const r = growTwinClusters(score, 7, { ...TWIN_CLUSTER_RULES, minSize: 3 })
+    expect(r.groups).toHaveLength(1)
+    expect([...r.groups[0]!].sort()).toEqual([0, 1, 2, 3])
+    expect(r.ungrouped).toBe(3) // 4/5 只有两只 + 外围 6
+    const loose = growTwinClusters(score, 7, { ...TWIN_CLUSTER_RULES, minSize: 2 })
+    expect(loose.groups.map((g) => [...g].sort())).toEqual([
+      [0, 1, 2, 3],
+      [4, 5]
+    ])
+    expect(loose.ungrouped).toBe(1)
   })
 
-  it('规模超过池大小：全选；空池：空', () => {
-    expect(pickTwinGroup(new Float32Array([1, 0.5, 0.5, 1]), 2, 10, 3).sort()).toEqual([0, 1])
-    expect(pickTwinGroup(new Float32Array(0), 0, 10, 3)).toEqual([])
+  it('maxSize 封顶后余下成员留作后续种子（不足 minSize 则未入组）', () => {
+    const score = matrix([[0, 1, 2, 3, 4]], 0.9, 0.3, 5)
+    const r = growTwinClusters(score, 5, { minSize: 3, maxSize: 3, tau: 0.8 })
+    expect(r.groups).toEqual([[0, 1, 2]])
+    expect(r.ungrouped).toBe(2)
+  })
+
+  it('链式相似不并入：A~B、B~C 但 A≁C 时 C 被最低相似度门槛拒绝', () => {
+    const m = new Float32Array(9)
+    m[0] = m[4] = m[8] = 1
+    m[1] = m[3] = 0.9 // 0~1
+    m[5] = m[7] = 0.9 // 1~2
+    m[2] = m[6] = 0.5 // 0~2
+    const r = growTwinClusters(m, 3, { minSize: 2, maxSize: 60, tau: 0.8 })
+    expect(r.groups).toEqual([[1, 0]])
+    expect(r.ungrouped).toBe(1)
+  })
+
+  it('空池 → 无组', () => {
+    expect(growTwinClusters(new Float32Array(0), 0)).toEqual({ groups: [], ungrouped: 0 })
   })
 })
 
 describe('computeTwins', () => {
-  it('形状相同、振幅接近的组被选中；同形大振幅被振幅比压出，下跌 / 一字 / 非异动不进池', () => {
-    const rows: TwinCandidate[] = [
-      // A 组：同形状、振幅 ~9、带微小噪声
-      ...Array.from({ length: 6 }, (_, k) => makeRow(`A${k}`, 1 + 0.01 * k, 0, null, 0.05)),
-      // B 组：同形状但振幅 ×1.8（相关 ≈ 1，振幅比 ≈ 0.56）
-      ...Array.from({ length: 3 }, (_, k) => makeRow(`B${k}`, 1.8 + 0.01 * k, 0, null, 0.05)),
-      // C：同形状但收盘下跌（close = −1）→ 不进池
-      makeRow('C0', 1, -6),
-      // D：全天一字（零方差）→ 剔除出有效曲线
-      makeRow('D0', 0),
-      // E：同形状小振幅（振幅 2.7 / 5 分钟拉升 2.7，无量比）→ 非异动，不进池
-      makeRow('E0', 0.3),
-      // F：小振幅但量比 2.5 → 经量比进池
-      makeRow('F0', 0.3, 0, 2.5)
-    ]
-    const result = computeTwins(rows, { ...TWIN_RULES, size: 6, seeds: 10 })
+  const rows: TwinCandidate[] = [
+    // A 组：同形状、振幅 ~9、带微小噪声（涨幅 5.0 ~ 5.25）
+    ...Array.from({ length: 6 }, (_, k) => makeRow(`A${k}`, 1 + 0.01 * k, 0, null, 0.05)),
+    // B 组：同形状但振幅 ×1.8（相关 ≈ 1，振幅比 ≈ 0.56 → 与 A 组互不并入）；涨幅 ~9 → 排在 A 组前
+    ...Array.from({ length: 3 }, (_, k) => makeRow(`B${k}`, 1.8 + 0.01 * k, 0, null, 0.05)),
+    // C 组：同形状但整体下移 6（close ≈ −1，下跌异动）→ 仅 abnormal-down / all 范围入池
+    makeRow('C0', 1, -6),
+    makeRow('C1', 1.01, -6),
+    makeRow('C2', 0.99, -6),
+    // D：全天一字（零方差）→ 剔除出有效曲线
+    makeRow('D0', 0),
+    // E：同形状小振幅（振幅 2.7 / 5 分钟拉升 2.7，无量比）→ 非异动，仅 all 范围入池；振幅比 0.3 不并入
+    makeRow('E0', 0.3),
+    // F：小振幅但量比 2.5 → 经量比进池；振幅比 0.3 不并入
+    makeRow('F0', 0.3, 0, 2.5),
+    // 大盘 crowd：20 只小振幅跟随盘（振幅 1.8%）→ 残差振幅中位数由它们决定（1.8 → 门槛 2× = 3.6）
+    ...Array.from({ length: 20 }, (_, k) => makeRow(`M${k}`, 0.2))
+  ]
+  const rules = { ...TWIN_CLUSTER_RULES, minSize: 3 }
+  /** 平盘大盘（全零）：残差退化为原始曲线，异动判定退化为绝对口径，便于断言 */
+  const flat = { market: new Float64Array(T) }
+  const codes = (g: { members: { code: string }[] }): string[] => g.members.map((m) => m.code)
+
+  it('abnormal-up：收盘上涨 + 异动（对标大盘）入池；同形同幅成组、同形大振幅另成组、小振幅未入组；组与成员按涨幅降序', () => {
+    const result = computeTwins(rows, 'abnormal-up', undefined, rules, flat)
     expect(result).not.toBeNull()
-    expect(result?.length).toBe(242)
-    expect(result?.universeSize).toBe(12) // 13 − D（一字）
-    expect(result?.poolSize).toBe(10) // A6 + B3 + F1（C 收盘下跌、E 非异动）
-    expect(result?.members.map((m) => m.code).sort()).toEqual(['A0', 'A1', 'A2', 'A3', 'A4', 'A5'])
-    // 组内得分：A 组振幅比接近 1，得分应明显高于 B 组的 0.56 量级
-    expect(result?.score).toBeGreaterThan(0.9)
-    expect(result!.ampMax - result!.ampMin).toBeLessThan(1) // 若混入 B 组（振幅 16）会 > 7
-    expect(result?.avgClose).toBeGreaterThan(0)
-    for (const m of result?.members ?? []) {
-      expect(m.s).toHaveLength(242)
-      expect(m.close).toBeGreaterThan(0)
-      expect(m.price).toBeGreaterThan(10) // 现价 = 昨收 10 × (1 + 涨幅)
-    }
-    // A0：基准形状收盘 +5 → 现价 ≈ 10.50
-    const a0 = result?.members.find((m) => m.code === 'A0')
+    expect(result!.length).toBe(242)
+    expect(result!.universeSize).toBe(34) // 35 − D（一字）
+    // 大盘基准：crowd 决定残差振幅中位数 1.8%，门槛 = 2× = 3.6%
+    expect(result!.benchmark.residAmpMedian).toBeCloseTo(1.8, 2)
+    expect(result!.benchmark.ampCutoff).toBeCloseTo(3.6, 2)
+    expect(result!.benchmark.close).toBe(0)
+    expect(result!.poolSize).toBe(10) // A6 + B3 + F1（C 下跌、E/crowd 非异动：振幅 1.8~2.7 < 3.6）
+    // 组按平均涨幅降序：B（~+9%）在 A（~+5%）前
+    expect(result!.groups.map((g) => codes(g).sort())).toEqual([
+      ['B0', 'B1', 'B2'],
+      ['A0', 'A1', 'A2', 'A3', 'A4', 'A5']
+    ])
+    expect(result!.ungrouped).toBe(1) // F
+    // 组内成员按涨幅降序：A5（scale 1.05）→ A0（scale 1.0）
+    expect(codes(result!.groups[1]!)).toEqual(['A5', 'A4', 'A3', 'A2', 'A1', 'A0'])
+    // A 组振幅比接近 1 → 组内均分明显高于 B 组与 A 的 0.56 量级
+    expect(result!.groups[1]!.score).toBeGreaterThan(0.9)
+    expect(result!.groups[1]!.corr).toBeGreaterThan(0.98)
+    expect(result!.groups[1]!.ampMax - result!.groups[1]!.ampMin).toBeLessThan(1)
+    expect(result!.groups[1]!.upCount).toBe(6)
+    // 现价 = 昨收 10 × (1 + 涨幅)
+    const a0 = result!.groups[1]!.members.find((m) => m.code === 'A0')
     expect(a0?.close).toBeCloseTo(5, 1)
     expect(a0?.price).toBeCloseTo(10.5, 1)
-    // 成员按组内得分降序
-    const scores = (result?.members ?? []).map((m) => m.score)
-    expect([...scores].sort((a, b) => b - a)).toEqual(scores)
-    // 全市场均值曲线：全部有效股等权均值（含 C 的 −6 偏移）
-    expect(result?.market).toHaveLength(242)
-    expect(result?.market[0]).toBeCloseTo(-0.5, 5)
+    // 注入的平盘大盘曲线原样输出
+    expect(result!.market).toHaveLength(242)
+    expect(result!.market[0]).toBe(0)
   })
 
-  it('空输入 / 有效长度不足 / 池为空 → null', () => {
+  it('未注入大盘时 = 全市场均值曲线（含 C 组三只的 −6 偏移 → −18/34）', () => {
+    const result = computeTwins(rows, 'abnormal-up', undefined, rules)
+    expect(result!.market[0]).toBeCloseTo(-18 / 34, 2)
+    expect(result!.benchmark.close).toBeCloseTo((5 * 6.15 + 5 * 5.43 - 3 + 3 + 20) / 34, 1)
+  })
+
+  it('abnormal-down：仅收盘下跌的异动股入池，自成一组（涨幅降序）；all：C 并入同形同幅的 A 组', () => {
+    const down = computeTwins(rows, 'abnormal-down', undefined, rules, flat)
+    expect(down?.poolSize).toBe(3) // C0 / C1 / C2
+    expect(down?.groups).toHaveLength(1)
+    // 涨幅降序：C1（5×1.01−6 = −0.95）> C0（−1.0）> C2（−1.05）
+    expect(codes(down!.groups[0]!)).toEqual(['C1', 'C0', 'C2'])
+    expect(down!.groups[0]!.upCount).toBe(0)
+    expect(down!.groups[0]!.avgClose).toBeLessThan(0)
+    expect(down!.ungrouped).toBe(0)
+    const all = computeTwins(rows, 'all', undefined, rules, flat)
+    expect(all?.poolSize).toBe(34)
+    // 组按平均涨幅降序：B（~+9%）→ A+C 合并组（6 涨 3 跌，均 ~+3.1%）→ crowd 20 只（+1.0）
+    expect(all?.groups.map((g) => g.size)).toEqual([3, 9, 20])
+    expect(codes(all!.groups[1]!).slice(-3).sort()).toEqual(['C0', 'C1', 'C2'])
+    expect(all?.ungrouped).toBe(2) // E、F（振幅比 ≤ 0.3 不并入）
+  })
+
+  it('池不足 minSize → 无组全部未入组；空输入 / 有效长度不足 → null', () => {
     expect(computeTwins([])).toBeNull()
     const short = makeRow('S0', 1)
     short.lastIdx = 0
     expect(computeTwins([short])).toBeNull()
-    // 全部收盘下跌：池空
-    expect(computeTwins([makeRow('N0', 1, -6), makeRow('N1', 1, -6)])).toBeNull()
+    const few = computeTwins(
+      [makeRow('N0', 1), makeRow('N1', 1.01, 0, null, 0.05)],
+      'abnormal-up',
+      undefined,
+      undefined,
+      flat
+    )
+    expect(few?.groups).toEqual([])
+    expect(few?.ungrouped).toBe(2)
   })
 
-  it('盘中快照：有效长度由各曲线 lastIdx 最大值决定', () => {
+  it('对标大盘：与大盘同形的高振幅股残差为零 → 剔除；独立于大盘的小走势经超额收盘入池', () => {
+    // 大盘 = 2 倍基准形状（振幅 18，收盘 +10）
+    const marketCurve = new Float64Array(T)
+    for (let i = 0; i < T; i++) marketCurve[i] = baseShape(i) * 2
+    const follower = makeRow('N0', 2) // 原始振幅 18（绝对口径下必是异动），但与大盘同形 → 残差恒 0 → 不算异动
+    const indep = makeRow('N2', 0.3) // 原始振幅 2.7（绝对口径下非异动），残差 = −1.7b（振幅 15.3，超额收盘 −8.5）→ 异动
+    const result = computeTwins([follower, indep], 'abnormal-up', undefined, rules, { market: marketCurve })
+    expect(result?.universeSize).toBe(2)
+    expect(result?.poolSize).toBe(1) // 仅 indep（经超额收盘入池）
+    expect(result?.benchmark.close).toBeCloseTo(10, 1)
+    expect(result?.benchmark.residAmpMedian).toBeCloseTo(15.3 / 2, 2) // (0 + 15.3) / 2
+  })
+
+  it('盘中快照：有效长度由各曲线 lastIdx 最大值决定；选中组曲线随长度裁剪', () => {
     // 放大并整体抬到 0 上方：午后拉升段被截掉后振幅仍 ≥ 8、收盘仍为正，池非空
-    const rows = Array.from({ length: 4 }, (_, k) => makeRow(`A${k}`, 3 * (1 + 0.01 * k), 15, null, 0.05))
-    rows[0]!.lastIdx = 120
-    rows[1]!.lastIdx = 150
-    rows[2]!.lastIdx = 150
-    rows[3]!.lastIdx = 149
-    const result = computeTwins(rows, { ...TWIN_RULES, size: 4 })
+    const live = Array.from({ length: 4 }, (_, k) => makeRow(`A${k}`, 3 * (1 + 0.01 * k), 15, null, 0.05))
+    live[0]!.lastIdx = 120
+    live[1]!.lastIdx = 150
+    live[2]!.lastIdx = 150
+    live[3]!.lastIdx = 149
+    const result = computeTwins(live, 'abnormal-up', undefined, { ...rules, minSize: 4 }, flat)
     expect(result?.length).toBe(151)
-    expect(result?.members).toHaveLength(4)
-    expect(result?.members[0]?.s).toHaveLength(151)
-    expect(result?.market).toHaveLength(151)
+    expect(result?.groups[0]?.size).toBe(4)
+    const curves = clusterCurves(live, result!.length, result!.groups[0]!)
+    expect(curves).toHaveLength(4)
+    expect(curves[0]?.s).toHaveLength(151)
+    expect(curves.map((m) => m.code).sort()).toEqual(['A0', 'A1', 'A2', 'A3'])
   })
 })
