@@ -4,6 +4,7 @@ import {
   clusterCurves,
   clusterTwins,
   computeTwins,
+  conceptMentionStats,
   curveMetrics,
   isLimitUp,
   minuteLabel,
@@ -273,6 +274,12 @@ describe('computeTwins', () => {
       { name: '精密制造', count: 1 }
     ])
     expect(result!.groups[0]!.concepts).toEqual([{ name: '液冷服务器', count: 3 }])
+    // 跨组概念提及统计：三个概念各被 1 组提及 → 按只数降序（5 / 3 / 1，与提及组数口径同序）
+    expect(conceptMentionStats(result!.groups)).toEqual([
+      { name: '机器人部件', groups: 1, stocks: 5 },
+      { name: '液冷服务器', groups: 1, stocks: 3 },
+      { name: '精密制造', groups: 1, stocks: 1 }
+    ])
     // 现价 = 昨收 10 × (1 + 涨幅)
     const a0 = result!.groups[1]!.members.find((m) => m.code === 'A0')
     expect(a0?.close).toBeCloseTo(5, 1)
@@ -368,5 +375,42 @@ describe('computeTwins', () => {
     expect(curves).toHaveLength(4)
     expect(curves[0]?.s).toHaveLength(151)
     expect(curves.map((m) => m.code).sort()).toEqual(['A0', 'A1', 'A2', 'A3'])
+  })
+})
+
+describe('conceptMentionStats', () => {
+  it('跨组汇总：只数降序 → 提及组数降序（CPO 被 3 组提到但只数少，排在 5 只的通信设备之后）；无概念 / 空输入 → 空', () => {
+    const groups = [
+      {
+        concepts: [
+          { name: 'PCB', count: 2 },
+          { name: 'CPO', count: 1 }
+        ]
+      },
+      {
+        concepts: [
+          { name: 'PCB', count: 2 },
+          { name: 'CPO', count: 1 }
+        ]
+      },
+      {
+        concepts: [
+          { name: 'CPO', count: 1 },
+          { name: '自动化设备', count: 2 }
+        ]
+      },
+      { concepts: [{ name: '通信设备', count: 5 }] },
+      // 同只数同组数：按名称码点序定序（通 U+901A < 锂 U+9502），不随 locale 变化——SSR 与水合一致
+      { concepts: [{ name: '锂电池概念', count: 2 }] },
+      { concepts: [] }
+    ]
+    expect(conceptMentionStats(groups)).toEqual([
+      { name: '通信设备', groups: 1, stocks: 5 },
+      { name: 'PCB', groups: 2, stocks: 4 },
+      { name: 'CPO', groups: 3, stocks: 3 },
+      { name: '自动化设备', groups: 1, stocks: 2 },
+      { name: '锂电池概念', groups: 1, stocks: 2 }
+    ])
+    expect(conceptMentionStats([])).toEqual([])
   })
 })

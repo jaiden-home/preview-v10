@@ -5,7 +5,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocale } from '@/components/terminal/useLocale'
 import { guessCnMarket } from '@/lib/chart/utils'
 import { boardOf, type CardBoard } from '@/lib/concept-cards'
-import { minuteLabel, type RadarTwinsView, type TwinMemberCurve } from '@/lib/radar/twins'
+import { conceptMentionStats, minuteLabel, type RadarTwinsView, type TwinMemberCurve } from '@/lib/radar/twins'
 
 const BOARD_LABEL: Record<CardBoard, string> = {
   'sh-main': '沪主板|SH Main',
@@ -17,6 +17,9 @@ const BOARD_LABEL: Record<CardBoard, string> = {
 
 /** 叠加图最多绘制的个股曲线数（组均值仍用全部成员计算） */
 const MAX_LINES = 50
+
+/** 概念提及统计只展示提及最多的前 N 个概念（用户 12-16 定档 9） */
+const TOP_CONCEPTS = 9
 
 const pct = (x: number): string => `${x >= 0 ? '+' : ''}${x.toFixed(2)}%`
 const pnlClass = (x: number): string => (x > 0 ? 'up' : x < 0 ? 'down' : 'flat')
@@ -216,7 +219,7 @@ interface Props {
   onSelectGroup: (index: number) => void
 }
 
-/** 选股雷达 · 走势趋同分组：统计带 + 组切换网格卡片（概念标签全量平铺）+ 选中组分钟曲线叠加图（十字光标取值）+ 成员票据 */
+/** 选股雷达 · 走势趋同分组：统计带 + 概念提及统计 + 组切换网格卡片（概念标签全量平铺）+ 选中组分钟曲线叠加图（十字光标取值）+ 成员票据 */
 export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
   const { t } = useLocale()
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
@@ -226,6 +229,8 @@ export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
 
   const grouped = groups.reduce((acc, g) => acc + g.size, 0)
   const coverage = view.poolSize > 0 ? Math.round((grouped / view.poolSize) * 100) : 0
+  /** 概念提及统计（跨组汇总下方全部趋同组的概念分布）：按只数 → 提及组数降序，只取前 TOP_CONCEPTS 个 */
+  const conceptStats = useMemo(() => conceptMentionStats(groups).slice(0, TOP_CONCEPTS), [groups])
 
   // 纵轴量程：成员 + 全市场均值曲线的极值取整刻度（含 0 基准）
   const [lo, hi] = useMemo((): [number, number] => {
@@ -355,6 +360,32 @@ export default function TwinsBoard({ view, switching, onSelectGroup }: Props) {
           </div>
         ) : null}
       </section>
+
+      {/* 概念提及统计：汇总下方趋同组卡片的概念标签，按只数排序只看前 9 个概念（无组时不渲染） */}
+      {conceptStats.length > 0 ? (
+        <section className="trade-card radar-concepts" aria-label={t('概念提及统计|Concept mentions')}>
+          <div className="radar-twins-head">
+            <h2 className="radar-twins-title">
+              {t(
+                `概念提及统计 · 只数最多的前 ${conceptStats.length} 个概念|Concept mentions · top ${conceptStats.length} by stocks`
+              )}
+            </h2>
+            <span className="radar-twins-caliber">
+              {t('按只数降序，同数按提及组数 · 一股一概念|By stocks, then groups mentioning · one concept per stock')}
+            </span>
+          </div>
+          <div className="radar-concept-stats">
+            {conceptStats.map((c) => (
+              <span key={c.name} className="radar-concept-stat">
+                {c.name}
+                <span className="num radar-concept-stat-num">
+                  {t(`${c.groups} 组 · ${c.stocks} 只|${c.groups} grp · ${c.stocks} stk`)}
+                </span>
+              </span>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section
         className="trade-card radar-twins"

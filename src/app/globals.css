@@ -5628,8 +5628,9 @@ body {
 /* ---------------- 选股雷达页（/radar 走势趋同，UI_SPEC §3.21） ---------------- */
 /* 页面骨架复用 .screener-page / .screener-scroll / .screener-main（§3.16）；统计带复用 .screen-overview / .screen-stat */
 
-/* 趋同卡：.trade-card 默认无内边距（各卡自行声明），此处 12×14（移动端 10×12）与 .screen-overview 同档 */
-#app .radar-twins {
+/* 趋同卡 / 概念提及统计卡：.trade-card 默认无内边距（各卡自行声明），此处 12×14（移动端 10×12）与 .screen-overview 同档 */
+#app .radar-twins,
+#app .radar-concepts {
   display: flex;
   flex-direction: column;
   padding: 12px 14px;
@@ -5808,6 +5809,32 @@ body {
   font-size: 11px;
   line-height: 16px;
   text-align: right;
+  color: var(--tb-text-sub);
+}
+
+/* 概念提及统计（统计带与趋同卡之间，卡头复用 .radar-twins-head）：概念胶囊平铺 = 名称 + 「N 组 · M 只」次要色等宽 */
+#app .radar-concept-stats {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#app .radar-concept-stat {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--tb-text);
+  background-color: var(--tb-hover);
+  border-radius: var(--radius-sm);
+}
+
+#app .radar-concept-stat-num {
+  font-size: 10px;
   color: var(--tb-text-sub);
 }
 
@@ -6112,7 +6139,8 @@ body {
 }
 
 @media (max-width: 768px) {
-  #app .radar-twins {
+  #app .radar-twins,
+  #app .radar-concepts {
     padding: 10px 12px;
   }
 

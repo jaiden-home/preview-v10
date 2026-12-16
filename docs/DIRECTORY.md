@@ -63,7 +63,7 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
 
 - `screener/ScreenCenter.tsx`：选股中心壳（数据截至徽标 + 刷新 + 主题开关）；`LeaderBoard.tsx` 领涨看板（总览卡 + 概念热力 + chips 联动）；`ConceptTreemap.tsx` 热力图封装（treemap-heatmap 库，四周期/放大/多选）；`LeaderTable.tsx` 领涨股表（18 列排序/筛选/搜索/口径说明）。
 
-- `radar/RadarCenter.tsx`：选股雷达页壳（/radar，UI_SPEC §3.21）：品牌工具栏 + 范围分段 + 分时日期徽标 + 刷新 + 缺数据引导空态；`TwinsBoard.tsx` 走势趋同分组看板（统计带 + 组切换网格卡片（概念标签全量平铺）+ 选中组分钟曲线叠加图十字光标读数 + 成员票据网格）。
+- `radar/RadarCenter.tsx`：选股雷达页壳（/radar，UI_SPEC §3.21）：品牌工具栏 + 范围分段 + 分时日期徽标 + 刷新 + 缺数据引导空态；`TwinsBoard.tsx` 走势趋同分组看板（统计带 + 概念提及统计（跨组概念只数汇总，按个数排序只取前 9）+ 组切换网格卡片（概念标签全量平铺）+ 选中组分钟曲线叠加图十字光标读数 + 成员票据网格）。
 
 - `admin/ConceptAdmin.tsx`：概念管理页主组件（/admin/concepts，UI_SPEC §3.17）：统计带与工具行单卡 + 大类卡片网格（概念折叠面板，展开查看成分股（只读））+ 新增/编辑弹窗；写操作经 /api/admin/concepts。
 

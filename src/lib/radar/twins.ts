@@ -671,6 +671,39 @@ export const countConcepts = (members: TwinMember[]): TwinConceptCount[] => {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
 
+export interface TwinConceptStat {
+  name: string
+  /** 提及该概念的趋同组数 */
+  groups: number
+  /** 这些组内属于该概念的成员只数 */
+  stocks: number
+}
+
+/**
+ * 名称定序（码点序）：客户端组件在 SSR 与水合时各算一次，`localeCompare` 会随运行环境默认 locale 变化
+ * （Node en-US 按码点 / 浏览器 zh-CN 按拼音），导致同分概念顺序不一致 → Hydration mismatch，故禁用。
+ */
+const compareName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
+/** 概念提及统计（跨组汇总各组 concepts）：按只数降序（用户 12-16 拍板「按个数排序」）、同数按提及组数降序、再按名称码点序（两端一致） */
+export const conceptMentionStats = (
+  groups: ReadonlyArray<{ concepts: ReadonlyArray<TwinConceptCount> }>
+): TwinConceptStat[] => {
+  const stats = new Map<string, TwinConceptStat>()
+  for (const g of groups) {
+    for (const c of g.concepts) {
+      const cur = stats.get(c.name)
+      if (cur) {
+        cur.groups += 1
+        cur.stocks += c.count
+      } else {
+        stats.set(c.name, { name: c.name, groups: 1, stocks: c.count })
+      }
+    }
+  }
+  return [...stats.values()].sort((a, b) => b.stocks - a.stocks || b.groups - a.groups || compareName(a.name, b.name))
+}
+
 /** 封板判定：按板块涨停幅度（主板 10% / 双创 20% / 北交所 30%）留 0.2% 容差 */
 export const isLimitUp = (code: string, close: number): boolean => {
   const limit = /^(30|68)/.test(code) ? 19.8 : /^(8|4|92)/.test(code) ? 29.8 : 9.8
