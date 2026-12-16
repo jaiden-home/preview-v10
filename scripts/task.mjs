@@ -20,6 +20,10 @@ const TASKS = {
     desc: '分时图落库 → timeshare_daily（腾讯 day/query 与 BFF 同接口，一次返回最近 5 个交易日逐分钟分时点；幂等 upsert，盘中快照收盘后重跑覆盖为终值；--status 查看完整性）',
     file: 'sync/kline-min.mjs'
   },
+  'sync:kline-history': {
+    desc: '为指定板块/股票补全全历史日K并启用（新放开板块用；--board=star 默认，--codes= 显式，--dry 演练；ST 固定不动；之后跑 sync:timeshare → sync:leaders --from）',
+    file: 'sync/kline-history.mjs'
+  },
   'sync:concepts': {
     desc: '按 concept-data/concept-pool.json 重建 概念体系 → concepts + stock_concepts（同名概念沿用大类，新概念归 --category；移除概念级联删 leader_events；之后需跑 sync:leaders --from 重算）',
     file: 'sync/concepts.mjs'

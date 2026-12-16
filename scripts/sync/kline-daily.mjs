@@ -199,10 +199,7 @@ export async function run(args = []) {
       `${missing.length > 0 ? '④' : '③'} 当日快照：qt 批量实时行情（${phase.closed ? '收盘终值' : '盘中实时'}）…`
     )
     const writable = db
-      .prepare(
-        `SELECT code, exchange FROM stocks WHERE enabled = 1
-           OR (enabled = 0 AND board != 'star' AND name NOT LIKE '%ST%')`
-      )
+      .prepare(`SELECT code, exchange FROM stocks WHERE enabled = 1 OR (enabled = 0 AND name NOT LIKE '%ST%')`)
       .all()
     const quotes = await fetchQtQuotes(
       writable.map((r) => ({ symbol: `${r.exchange.toLowerCase()}${r.code}`, code: r.code }))
@@ -232,7 +229,7 @@ export async function run(args = []) {
       const rRe = db
         .prepare(
           `UPDATE stocks SET enabled = 1, updated_at = ?
-           WHERE enabled = 0 AND board != 'star' AND name NOT LIKE '%ST%'
+           WHERE enabled = 0 AND name NOT LIKE '%ST%'
              AND EXISTS (SELECT 1 FROM kline_daily k WHERE k.code = stocks.code AND k.trade_date = ?)`
         )
         .run(ts0, t)

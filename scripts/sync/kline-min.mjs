@@ -10,7 +10,7 @@
 //   ① 市场状态：sh000001 实时行情时间戳 → 今日是否交易日 / 是否已收盘（≥15:00）；sh000001 分时 payload
 //      最大日期 = 最近交易日（与 kline-daily 的腾讯交易日历同源）
 //   ② 快速通道：final_through ≥ 最近交易日且该日已收盘 → 终值已落库，秒回
-//   ③ 全量拉取：writable 股（enabled=1 或 非科创非 ST 的停用股，同 kline-daily 当日快照口径）逐股
+//   ③ 全量拉取：writable 股（enabled=1 或 非 ST 的停用股，同 kline-daily 当日快照口径；科创板 2026-12-16 起已放开）逐股
 //      day/query，最近 5 日逐日 upsert：已是终值的行不覆盖（WHERE final = 0），盘中快照行收盘后重跑覆盖；
 //      无数据（退市 / B 股代码缺前缀等）跳过不计失败；主趟快速失败 + 连续失败熔断 + 末尾串行重试一轮
 //   ④ 完整性：0 失败时 final_through = 最近交易日（盘中则为其前一交易日）；有失败保持原值，重跑续传
@@ -107,7 +107,7 @@ export async function run(args = []) {
   const writable = db
     .prepare(
       `SELECT code, exchange FROM stocks WHERE enabled = 1
-         OR (enabled = 0 AND board != 'star' AND name NOT LIKE '%ST%')
+         OR (enabled = 0 AND name NOT LIKE '%ST%')
        ORDER BY code`
     )
     .all()
