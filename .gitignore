@@ -33,3 +33,7 @@ scripts/task_runs.json
 
 # typescript
 *.tsbuildinfo
+
+# 流水线中间产物（概念卡片脚手架与生成索引，不入库）
+_build/
+concept-data/concept-index.json
