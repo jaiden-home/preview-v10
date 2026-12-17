@@ -2,7 +2,6 @@ import type { NextRequest } from 'next/server'
 import { allowRequest, jsonError, jsonOk, requestIdOf } from '@/lib/server/api'
 import { requestLogger } from '@/lib/server/logger'
 import type { ConceptAdminData, ConceptAdminResult, ConceptStockRow } from '@/lib/concepts'
-import { invalidateBoardCache } from '@/lib/server/market-db/board'
 import {
   ConceptAdminError,
   createConcept,
@@ -24,7 +23,7 @@ export const dynamic = 'force-dynamic'
 // ==================== 概念体系管理接口（/admin/concepts 页后端） ====================
 // GET：概念全景（统计 + 大类 + 概念行），?concept= 附成分表（只读；__unassigned__ = 未分类虚拟键）。
 // POST：写动作（create/update/delete/rename-category/reorder/move/set-member），
-//       短生命周期可写连接事务内完成，成功后使领涨看板缓存失效。
+//       短生命周期可写连接事务内完成。
 
 /** GET：管理页全景数据（只读单例；无进程缓存——数据量小且要求写后即时一致） */
 export async function GET(request: NextRequest) {
@@ -101,7 +100,6 @@ export async function POST(request: NextRequest) {
           return setMember(db, action.code, action.concept)
       }
     })
-    invalidateBoardCache()
     return jsonOk(result)
   } catch (error) {
     if (error instanceof ConceptAdminError) {

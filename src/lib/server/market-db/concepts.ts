@@ -12,14 +12,12 @@ import { marketDbPath } from './db'
 // ==================== 概念体系管理域（仅服务端；/admin/concepts 与 /api/admin/concepts 后端） ====================
 // market.db 应用侧默认只读（db.ts 单例）；本域是唯一写入口——管理动作经
 // withWritableMarketDb 开**短生命周期可写连接**（WAL，与只读单例并存），事务内完成即关。
-// 概念/成分变更后由路由层调用 board.invalidateBoardCache() 使领涨看板缓存失效。
 //
 // 口径说明：
 //   - concepts.sort = 大类序 ×1000 + 子概念序（展示序），每次写操作后 normalize 重排全表；
 //   - 概念排序 = 组内上下移（reorder）或拖拽至目标大类指定序位（move）；
 //   - 成分（stock_concepts，一股一概念）经 setMember 拖拽划转（concept=null = 移出到未分类）；
-//   - 概念改名同步改写 stock_concepts / leader_events 的概念名（保留领涨历史）；
-//     删除概念则级联清除成分与历史事件（口径同「以当前快照回看历史」，scripts 侧重算亦可）。
+//   - 概念改名同步改写 stock_concepts 的概念名；删除概念级联清除成分。
 
 /** 单条子概念序上限（normalize 的 ×1000 步长边界） */
 const MAX_PER_CATEGORY = 1000
@@ -54,7 +52,7 @@ export const withWritableMarketDb = <T>(fn: (db: DatabaseSync) => T): T => {
 
 const withTx = <T>(db: DatabaseSync, fn: () => T): T => {
   db.exec('BEGIN IMMEDIATE')
-  // 概念改名需先改父行再改子行（stock_concepts/leader_events），延迟外键检查到 COMMIT
+  // 概念改名需先改父行再改子行（stock_concepts），延迟外键检查到 COMMIT
   db.exec('PRAGMA defer_foreign_keys = ON')
   try {
     const result = fn()
@@ -140,7 +138,7 @@ export const createConcept = (db: DatabaseSync, input: { name: string; category:
   })
 }
 
-/** 编辑概念：改名（同步成分与领涨事件的 Concept 名）/ 换大类（归目标大类末位） */
+/** 编辑概念：改名（同步成分的 Concept 名）/ 换大类（归目标大类末位） */
 export const updateConcept = (
   db: DatabaseSync,
   input: { name: string; nextName?: string; nextCategory?: string }
@@ -163,7 +161,6 @@ export const updateConcept = (
         nowText(),
         row.name
       )
-      db.prepare('UPDATE leader_events SET concept_name = ? WHERE concept_name = ?').run(nextName, row.name)
     }
     const renamed = nextName !== row.name
     if (nextCategory !== row.category) {
@@ -182,14 +179,13 @@ export const updateConcept = (
   })
 }
 
-/** 删除概念：级联清除成分（stock_concepts）与领涨历史事件（leader_events） */
+/** 删除概念：级联清除成分（stock_concepts） */
 export const deleteConcept = (db: DatabaseSync, name: string): void => {
   withTx(db, () => {
     if (!conceptExists(db, name)) {
       throw new ConceptAdminError('not_found', `concept "${name}" not found`)
     }
     db.prepare('DELETE FROM stock_concepts WHERE concept_name = ?').run(name)
-    db.prepare('DELETE FROM leader_events WHERE concept_name = ?').run(name)
     db.prepare('DELETE FROM concepts WHERE name = ?').run(name)
   })
 }

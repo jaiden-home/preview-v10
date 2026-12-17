@@ -28,10 +28,6 @@ const buildDb = (): DatabaseSync => {
   db.exec(`CREATE TABLE stock_concepts (
     code TEXT PRIMARY KEY REFERENCES stocks(code) ON DELETE CASCADE,
     concept_name TEXT NOT NULL REFERENCES concepts(name) ON DELETE CASCADE, updated_at TEXT NOT NULL)`)
-  db.exec(`CREATE TABLE leader_events (
-    code TEXT NOT NULL, concept_name TEXT NOT NULL, exchange TEXT NOT NULL, trade_date TEXT NOT NULL,
-    pct REAL NOT NULL, reason TEXT NOT NULL, concept_avg REAL NOT NULL, concept_up_ratio REAL NOT NULL,
-    PRIMARY KEY (code, concept_name, trade_date))`)
 
   const insConcept = db.prepare('INSERT INTO concepts (name, category, sort, updated_at) VALUES (?, ?, ?, ?)')
   insConcept.run('半导体', '半导体', 1001, '2026-01-01 00:00:00')
@@ -51,10 +47,6 @@ const buildDb = (): DatabaseSync => {
     '半导体',
     '2026-01-01 00:00:00'
   )
-  db.prepare(
-    `INSERT INTO leader_events (code, concept_name, exchange, trade_date, pct, reason, concept_avg, concept_up_ratio)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run('600519', '半导体', 'SH', '2026-01-05', 10.05, 'limit', 4.2, 0.8)
   return db
 }
 
@@ -117,13 +109,10 @@ describe('createConcept', () => {
 })
 
 describe('updateConcept', () => {
-  it('改名：成分与领涨事件随迁，sort 不变', () => {
+  it('改名：成分随迁，sort 不变', () => {
     updateConcept(db, { name: '半导体', nextName: '半导体链' })
     expect(conceptSort('半导体链')).toBe(1001)
     expect(rowsOf('SELECT concept_name FROM stock_concepts WHERE code = ?', '600519')).toEqual([
-      { concept_name: '半导体链' }
-    ])
-    expect(rowsOf('SELECT concept_name FROM leader_events WHERE code = ?', '600519')).toEqual([
       { concept_name: '半导体链' }
     ])
   })
@@ -155,13 +144,10 @@ describe('updateConcept', () => {
 })
 
 describe('deleteConcept', () => {
-  it('级联清除成分与领涨事件', () => {
+  it('级联清除成分', () => {
     deleteConcept(db, '半导体')
     expect(db.prepare("SELECT COUNT(*) AS n FROM concepts WHERE name = '半导体'").get()).toEqual({ n: 0 })
     expect(db.prepare("SELECT COUNT(*) AS n FROM stock_concepts WHERE concept_name = '半导体'").get()).toEqual({
-      n: 0
-    })
-    expect(db.prepare("SELECT COUNT(*) AS n FROM leader_events WHERE concept_name = '半导体'").get()).toEqual({
       n: 0
     })
   })

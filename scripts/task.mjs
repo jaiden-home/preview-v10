@@ -21,23 +21,19 @@ const TASKS = {
     file: 'sync/kline-min.mjs'
   },
   'sync:kline-history': {
-    desc: '为指定板块/股票补全全历史日K并启用（新放开板块用；--board=star 默认，--codes= 显式，--dry 演练；ST 固定不动；之后跑 sync:timeshare → sync:leaders --from）',
+    desc: '为指定板块/股票补全全历史日K并启用（新放开板块用；--board=star 默认，--codes= 显式，--dry 演练；ST 固定不动；之后跑 sync:timeshare）',
     file: 'sync/kline-history.mjs'
   },
   'sync:concepts': {
-    desc: '按 concept-data/concept-pool.json 重建 概念体系 → concepts + stock_concepts（同名概念沿用大类，新概念归 --category；移除概念级联删 leader_events；之后需跑 sync:leaders --from 重算）',
+    desc: '按 concept-data/concept-pool.json 重建 概念体系 → concepts + stock_concepts（同名概念沿用大类，新概念归 --category）',
     file: 'sync/concepts.mjs'
   },
-  'sync:leaders': {
-    desc: '计算 概念领涨事件 → leader_events（本地自算；默认增量，--from=YYYY-MM-DD 强制重算）',
-    file: 'sync/leaders.mjs'
-  },
   maintain: {
-    desc: '统一维护：kline-daily（自动补漏+当日快照）→ timeshare（分时落库）→ leaders（增量重算）；盘中跑用实时数据，收盘后重跑得终值',
+    desc: '统一维护：kline-daily（自动补漏+当日快照）→ timeshare（分时落库）；盘中跑用实时数据，收盘后重跑得终值',
     file: 'maintain.mjs'
   },
   'prune:stocks': {
-    desc: '删除退市股票 → stocks 行 + 外键级联（kline_daily / stock_concepts / leader_events）；--codes= 显式列表，默认演练，--write 执行',
+    desc: '删除退市股票 → stocks 行 + 外键级联（kline_daily / stock_concepts）；--codes= 显式列表，默认演练，--write 执行',
     file: 'prune-stocks.mjs'
   }
 }

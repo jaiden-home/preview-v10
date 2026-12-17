@@ -167,7 +167,7 @@ flowchart TD
 ### 4.2 边界代理与启动钩子
 
 - **`proxy.ts`**（Edge，matcher 排除 `_next/static`、`_next/image`）：
-  - **边缘 404**：单段路径、非保留段（`api`、`_next`、`favicon.ico`、`logo.svg`、`robots.txt`、`trade`、`dashboard`、`market`、`screener`、`simtrade`、`admin`）且不匹配 `^(sh|sz|bj)\d{6}$` 时直接返回内联 404。动机：Next 流式响应下页面内 `notFound()` 在响应头冲刷后抛出，无法再改状态码。匹配标的模式的路径放行后由 Next 渲染 `not-found.tsx` 兜底（`[symbol]` 路由已移除）。
+  - **边缘 404**：单段路径、非保留段（`api`、`_next`、`favicon.ico`、`logo.svg`、`robots.txt`、`trade`、`dashboard`、`market`、`simtrade`、`admin`）且不匹配 `^(sh|sz|bj)\d{6}$` 时直接返回内联 404。动机：Next 流式响应下页面内 `notFound()` 在响应头冲刷后抛出，无法再改状态码。匹配标的模式的路径放行后由 Next 渲染 `not-found.tsx` 兜底（`[symbol]` 路由已移除）。
   - **`x-request-id` 注入**：已有则透传，否则 `crypto.randomUUID()` 写回响应头，供日志关联。
 - **`instrumentation.ts` / `instrumentation-node.ts`**：按 `NEXT_RUNTIME` 静态判定仅 Node 运行时加载 node 分支——启动日志（node 版本/pid）+ `SIGTERM`/`SIGINT` 优雅停机记录；Edge bundle 中被摇树移除。
 
@@ -412,15 +412,14 @@ sequenceDiagram
 
 统一处理模式：`requestLogger(requestIdOf)` → zod `safeParse` 失败 `400 invalid_params` → `allowRequest` 失败 `429 rate_limited` → 业务调用（经 TTL 缓存）→ catch 时 `log.error` + `502 upstream_error`。全部 `dynamic = 'force-dynamic'`，响应统一 `Cache-Control: no-store`（新鲜度由服务端 TTL 缓存管理）。
 
-| 路径                      | 参数                                                          | 返回                                                 | 上游              |
-| ------------------------- | ------------------------------------------------------------- | ---------------------------------------------------- | ----------------- |
-| `GET /api/kline`          | `symbol, period, from, to`（period 二次校验，不支持周期 400） | `{ bars: KLineData[] }`                              | 分钟/日周月 K     |
-| `GET /api/timeshare`      | `symbol`                                                      | `{ date, prevClose, bars }`                          | 分时 + 昨收兜底   |
-| `GET /api/quote`          | `symbol`                                                      | 名称/现价/昨收 + 基本面                              | qt 快照           |
-| `GET /api/search`         | `q`（trim 后 1–40 字符）                                      | `{ items }`（代码精确 + 名称联想）                   | quote / smartbox  |
-| `GET /api/market`         | `board,sort,dir`（榜单视图）+ `symbols`（自选批量，≤30）      | `{ indices, ranking, watches }`                      | qt 批量 / getRank |
-| `GET /api/screener/board` | `refresh`（=1 绕缓存重算）                                    | `{ meta, periods, leaders, categories }`（领涨看板） | market.db 快照    |
-| `GET /api/healthz`        | -                                                             | `{ status, uptime, timestamp }`                      | -                 |
+| 路径                 | 参数                                                          | 返回                               | 上游              |
+| -------------------- | ------------------------------------------------------------- | ---------------------------------- | ----------------- |
+| `GET /api/kline`     | `symbol, period, from, to`（period 二次校验，不支持周期 400） | `{ bars: KLineData[] }`            | 分钟/日周月 K     |
+| `GET /api/timeshare` | `symbol`                                                      | `{ date, prevClose, bars }`        | 分时 + 昨收兜底   |
+| `GET /api/quote`     | `symbol`                                                      | 名称/现价/昨收 + 基本面            | qt 快照           |
+| `GET /api/search`    | `q`（trim 后 1–40 字符）                                      | `{ items }`（代码精确 + 名称联想） | quote / smartbox  |
+| `GET /api/market`    | `board,sort,dir`（榜单视图）+ `symbols`（自选批量，≤30）      | `{ indices, ranking, watches }`    | qt 批量 / getRank |
+| `GET /api/healthz`   | -                                                             | `{ status, uptime, timestamp }`    | -                 |
 
 **BFF 请求处理时序图：**
 
@@ -468,7 +467,7 @@ sequenceDiagram
 │   ├── page.tsx              # 首页（默认上证指数 sh000001）
 │   ├── trade/page.tsx        # 模拟交易页（静态 metadata + 客户端虚拟账户壳）
 │   ├── loading/error/not-found.tsx
-│   └── api/                  # BFF：kline / timeshare / quote / search / market / screener-board / admin/concepts / concept-cards / concept-pool / sim（state/orders/session/replay）/ healthz
+│   └── api/                  # BFF：kline / timeshare / quote / search / market / radar / admin/concepts / concept-cards / concept-pool / sim（state/orders/session/replay）/ healthz
 ├── components/
 │   ├── terminal/             # TradingTerminal 及工具栏 / 信息表格 / 弹窗组件
 │   └── trading/              # PaperTrading / OrderPanel / PositionsTable / TradesTable

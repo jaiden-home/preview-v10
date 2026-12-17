@@ -1,4 +1,4 @@
-// prune:stocks —— 从 market.db 删除退市股票（stocks 行 + 外键级联 kline_daily / stock_concepts / leader_events / timeshare_daily）
+// prune:stocks —— 从 market.db 删除退市股票（stocks 行 + 外键级联 kline_daily / stock_concepts / timeshare_daily）
 //
 // 用法：npm run task -- run prune:stocks --codes=301139,601059 [--write]
 //   退市无法从库内数据稳定自证（吸收合并终止上市的股票名称不含「退」且可能无 K 线，B 股/停牌股同样无 K 线），
@@ -52,7 +52,7 @@ export async function run(args = []) {
     }`
   )
   console.log(
-    `② 级联规模：kline_daily ${countOf('kline_daily')} 行 · stock_concepts ${countOf('stock_concepts')} 行 · leader_events ${countOf('leader_events')} 行` +
+    `② 级联规模：kline_daily ${countOf('kline_daily')} 行 · stock_concepts ${countOf('stock_concepts')} 行` +
       (hasTimeShare ? ` · timeshare_daily ${countOf('timeshare_daily')} 行` : '')
   )
   if (opt.write !== true) {

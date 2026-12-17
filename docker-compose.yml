@@ -40,7 +40,7 @@ services:
         max-size: '10m'
         max-file: '3'
 
-  # 维护任务（npm run maintain：kline-daily → timeshare → leaders）。不随 `up` 默认启动（profile 隔离），
+  # 维护任务（npm run maintain：kline-daily → timeshare）。不随 `up` 默认启动（profile 隔离），
   # 避免每次维护（timeshare 全量 ≈ 4.4k 次上游请求）在不必要的机器上定时触发。
   maintain:
     image: stock-sim:latest

@@ -25,7 +25,7 @@ const envSchema = z.object({
   SIM_TRADING_PROVIDER: z.enum(['local']).default('local'),
   /** 模拟交易 SQLite 数据库文件路径（相对进程工作目录） */
   SIM_TRADING_DB_PATH: z.string().default('./dbdata/sim-trading.db'),
-  /** 行情快照库（market.db：stocks/concepts/kline_daily/leader_events）文件路径（相对进程工作目录） */
+  /** 行情快照库（market.db：stocks/concepts/kline_daily/timeshare_daily）文件路径（相对进程工作目录） */
   MARKET_DB_PATH: z.string().default('./dbdata/market.db')
 })
 

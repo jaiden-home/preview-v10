@@ -17,8 +17,7 @@ import {
 /**
  * 概念管理页（/admin/concepts，UI_SPEC §3.17）：维护 market.db 概念体系——
  * 概念/大类增删改与组内排序；概念折叠面板展开查看成分股（只读，成分划转在数据侧维护）。
- * 数据经 /api/admin/concepts（写动作成功后服务端已使领涨看板缓存失效）；
- * 删除概念级联清除成分与领涨历史事件。
+ * 数据经 /api/admin/concepts；删除概念级联清除成分归类。
  */
 
 type Dialog =
@@ -265,11 +264,9 @@ export default function ConceptAdmin() {
         !window.confirm(
           members > 0
             ? t(
-                `删除「${name}」将同时移除 ${members} 只成分股的归类与该概念的领涨历史事件，确定？|Deleting "${name}" also removes ${members} member assignments and its leader events. Continue?`
+                `删除「${name}」将同时移除 ${members} 只成分股的归类，确定？|Deleting "${name}" also removes ${members} member assignments. Continue?`
               )
-            : t(
-                `删除「${name}」将同时清除该概念的领涨历史事件，确定？|Deleting "${name}" also clears its leader events. Continue?`
-              )
+            : t(`删除「${name}」概念本身，确定？|Deleting concept "${name}". Continue?`)
         )
       ) {
         return

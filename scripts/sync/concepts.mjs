@@ -6,8 +6,6 @@
 //   顺序：同名概念保持现相对序，新概念按池序追加到所属大类末位；sort = 大类首现序 ×1000 + 组内序（同应用侧 concepts.ts）。
 //   --fresh：清空重建——忽略现大类与现顺序，全部概念归 --category、按池序排列。
 //   成分：池内代码不在 stocks 表 → 跳过并列出（外键）；stocks 中未入池的股票不写 stock_concepts（管理页「未分类」可见）。
-//   级联：被移除的概念同步删除其 leader_events（口径同 /admin/concepts 删除概念）；成分变动后领涨事件需
-//   `npm run task -- run sync:leaders --from=YYYY-MM-DD` 重算（事件表为空时自动全量回填）。
 // 幂等：整表重建，单事务，重跑结果一致。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -55,7 +53,7 @@ export async function run(args = []) {
 
   const pool = readPool(POOL_PATH)
   const db = openDb()
-  for (const t of ['stocks', 'concepts', 'stock_concepts', 'leader_events']) {
+  for (const t of ['stocks', 'concepts', 'stock_concepts']) {
     if (!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(t)) {
       console.error(`${t} 表不存在：market.db 快照不完整（本项目不自建表，请自 market 项目重新复制）`)
       process.exit(1)
@@ -101,13 +99,10 @@ export async function run(args = []) {
   )
 
   const ts = nowStr()
-  let cascadeEvents = 0
   let members = 0
   const skipped = []
   db.exec('BEGIN IMMEDIATE')
   try {
-    const delEvents = db.prepare('DELETE FROM leader_events WHERE concept_name = ?')
-    for (const c of removed) cascadeEvents += Number(delEvents.run(c.name).changes)
     db.prepare('DELETE FROM stock_concepts').run()
     db.prepare('DELETE FROM concepts').run()
     const insConcept = db.prepare('INSERT INTO concepts (name, category, sort, updated_at) VALUES (?, ?, ?, ?)')
@@ -137,11 +132,10 @@ export async function run(args = []) {
        WHERE sc.code IS NULL AND s.enabled = 1 ORDER BY s.code`
     )
     .all()
-  const eventCount = Number(db.prepare('SELECT COUNT(*) n FROM leader_events').get().n)
   console.log(
     `② 重建完成：concepts ${categoryOf.size} · 大类 ${cats.length}（${cats
       .map((c) => `${c.category} ${c.n}`)
-      .join(' / ')}）· stock_concepts ${members} · 移除概念级联删除 leader_events ${cascadeEvents} 条`
+      .join(' / ')}）· stock_concepts ${members}`
   )
   console.log(
     `   跳过 ${skipped.length} 个不在 stocks 表的代码：${skipped.length ? skipped.join('、') : '无'} · 未分类启用股 ${unassigned.length} 只${
@@ -150,13 +144,5 @@ export async function run(args = []) {
         : ''
     }`
   )
-  if (eventCount === 0) {
-    console.log('③ leader_events 为空：请执行 npm run task -- run sync:leaders（自动全量回填）')
-  } else {
-    const lo = db.prepare('SELECT MIN(trade_date) d FROM kline_daily').get().d
-    console.log(
-      `③ 成分已变动，领涨事件须按当前快照重算：npm run task -- run sync:leaders --from=${lo}（现存 ${eventCount} 条为旧口径）`
-    )
-  }
   db.close()
 }

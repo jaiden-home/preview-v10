@@ -7,7 +7,6 @@ import type {
   SymbolSearchItem,
   QuoteSnapshot
 } from './types'
-import type { BoardData } from '../screener/types'
 import type { RadarTwinsView, TwinScope } from '../radar/twins'
 
 /** 客户端 BFF 请求封装（失败返回 null / 空数组，由调用方兜底） */
@@ -69,23 +68,6 @@ export const fetchMarketOverview = async (params: {
     return (await response.json()) as MarketOverview
   } catch {
     return null
-  }
-}
-
-export type BoardFetchResult = { ok: true; board: BoardData } | { ok: false; message: string }
-
-/** 领涨看板数据（/api/screener/board；refresh=true 绕过服务端缓存重算，message 为双语目录格式文案） */
-export const fetchBoardRequest = async (refresh = false): Promise<BoardFetchResult> => {
-  try {
-    const response = await fetch(`/api/screener/board${refresh ? '?refresh=1' : ''}`)
-    const data: unknown = await response.json().catch(() => null)
-    if (response.ok && data != null && typeof (data as BoardData).meta === 'object') {
-      return { ok: true, board: data as BoardData }
-    }
-    const message = (data as { error?: { message?: string } })?.error?.message
-    return { ok: false, message: message ?? '看板数据请求失败|Board request failed' }
-  } catch {
-    return { ok: false, message: '网络异常，请稍后重试|Network error, please retry' }
   }
 }
 

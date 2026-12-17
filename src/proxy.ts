@@ -9,7 +9,6 @@ const RESERVED_ROOT_SEGMENTS = new Set([
   'trade',
   'dashboard',
   'market',
-  'screener',
   'radar',
   'concepts',
   'simtrade',

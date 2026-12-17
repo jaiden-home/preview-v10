@@ -9,7 +9,7 @@
 //   ② 逐股拉新浪全历史不复权日K（同 kline-daily 漏跑补数口径，datalen=10000 一次到上市日）
 //      → 只写库内尚无的日期行（幂等；不覆盖既有行）；串行 + 500ms 间隔 + 连续失败熔断 + 末尾重试
 //   ③ 启用：补到日K的目标股 enabled=1（之后 kline-daily 收盘后的停牌停用 / 复牌启用联动按常规维护）
-//   之后需跑：sync:timeshare（补最近 5 日分时）→ sync:leaders --from=1990-12-19（重算领涨事件）→ 刷新看板缓存
+//   之后需跑：sync:timeshare（补最近 5 日分时）
 import { openDb, nowStr } from '../lib/db.mjs'
 import { sleep } from '../lib/http.mjs'
 import { fetchDayHistory } from '../lib/sina.mjs'
@@ -145,8 +145,6 @@ export async function run(args = []) {
     console.log(
       `   ⚠ 仍失败 ${failed.length} 只：${failed.slice(0, 10).join('、')}${failed.length > 10 ? ' …' : ''}（重跑自动续传）`
     )
-  console.log(
-    '   后续：npm run task -- run sync:timeshare → npm run task -- run sync:leaders -- --from=1990-12-19 → 刷新看板缓存'
-  )
+  console.log('   后续：npm run task -- run sync:timeshare')
   db.close()
 }

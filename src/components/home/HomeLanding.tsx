@@ -68,39 +68,6 @@ export default function HomeLanding() {
               {t('指数概览、板块榜单与自选收藏|Index overview, board rankings and watchlist')}
             </span>
           </Link>
-          {/* 选股中心入口：领涨看板，品牌蓝语义（§3.16） */}
-          <Link className="home-card screener" href="/screener">
-            <span className="home-card-head">
-              <span className="home-card-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M4 5v14" />
-                  <path d="M4 15l4.5-4.5 3 3L20 5" />
-                  <circle cx="20" cy="9.5" r="2.2" />
-                </svg>
-              </span>
-              <span className="home-card-arrow" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M9 5l7 7-7 7" />
-                </svg>
-              </span>
-            </span>
-            <span className="home-card-title">{t('选股中心|Screener Center')}</span>
-            <span className="home-card-desc">{t('概念热力与趋势领涨看板|Concept heatmap and trend leader board')}</span>
-          </Link>
           {/* 选股雷达入口：页面壳已就位、内容待规划，品牌蓝语义（§3.21） */}
           <Link className="home-card radar" href="/radar">
             <span className="home-card-head">

@@ -3204,7 +3204,7 @@ body {
   }
 }
 
-/* ---------------- 选股中心页（/screener 领涨看板，UI_SPEC §3.16） ---------------- */
+/* ---------------- 共享页面骨架（雷达 / 策略页复用的 .screener-page 与 .screen-* 统计带） ---------------- */
 
 /* 画布与滚动容器：复用行情中心页面范式（--page-tint + 唯一滚动 + v2.56 工具栏随内容滚动） */
 #app .screener-page {
@@ -3223,7 +3223,7 @@ body {
   flex-direction: column;
 }
 
-/* 看板主幅宽（1560px 宽幅） */
+/* 看板主幅宽（1560px 宽幅；雷达/策略页同款） */
 #app .screener-main {
   flex: none;
   display: flex;
@@ -3236,7 +3236,7 @@ body {
   box-sizing: border-box;
 }
 
-/* ---- 选股中心移动端（≤768px） ---- */
+/* ---- 共享骨架移动端（≤768px） ---- */
 @media (max-width: 768px) {
   #app .screener-main {
     gap: 8px;
@@ -3244,7 +3244,7 @@ body {
   }
 }
 
-/* ---- 领涨看板 ---- */
+/* ---- 头行 / 统计带（雷达、策略页复用） ---- */
 
 /* 头行：数据截至徽标/刷新 */
 #app .screen-tabs-row {
@@ -3298,269 +3298,6 @@ body {
   font-size: 14px;
   font-weight: 600;
   color: var(--tb-text);
-}
-
-/* 概念热力卡 */
-#app .screen-heat-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-}
-
-#app .screen-heat-head {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-#app .screen-heat-sub {
-  flex: 1 1 240px;
-  min-width: 0;
-  font-size: 11px;
-  color: var(--tb-text-sub);
-}
-
-/* 数值颜色图例：绿跌 — 灰平 — 红涨（满幅随周期），不依赖颜色单独表达 */
-#app .screen-heat-legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-#app .screen-legend-bar {
-  width: 110px;
-  height: 8px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--down), var(--tb-border), var(--up));
-}
-
-#app .screen-legend-min {
-  font-size: 10px;
-  color: var(--down);
-}
-
-#app .screen-legend-max {
-  font-size: 10px;
-  color: var(--up);
-}
-
-#app .screen-heat-cloud {
-  position: relative;
-  height: 480px;
-  background-color: var(--tb-hover);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-/* 热力选中色块：品牌蓝内描边（库重建 DOM 后由 JS 重打） */
-#app .screen-heat-cloud .screen-heat-cell-sel {
-  box-shadow: inset 0 0 0 2px var(--tb-active);
-  z-index: 5;
-}
-
-#app .screen-heat-empty {
-  padding: 24px 14px;
-  font-size: 11px;
-  color: var(--tb-text-sub);
-}
-
-/* 已选概念 chips（热力图联动，命中任一 OR 筛表） */
-#app .screen-chips {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-#app .screen-chips-label {
-  font-size: 11px;
-  color: var(--tb-text-sub);
-}
-
-#app .screen-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  font-size: 11px;
-  color: var(--tb-active);
-  background-color: var(--tb-active-bg);
-  border: 1px solid var(--tb-active);
-  border-radius: 999px;
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease;
-}
-
-#app .screen-chip:hover {
-  color: var(--tb-text);
-  background-color: var(--tb-hover);
-}
-
-#app .screen-caliber-note {
-  font-size: 10px;
-  line-height: 1.7;
-  color: var(--tb-text-sub);
-}
-
-/* 领涨股表卡（自持卡片样式，含筛选工具条 + 密集宽表 + 口径说明） */
-#app .screen-leaders {
-  display: flex;
-  flex-direction: column;
-  background-color: var(--tb-bg);
-  border: 1px solid var(--tb-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
-  color: var(--tb-text);
-}
-
-#app .screen-hit-count {
-  margin-left: 8px;
-  padding: 1px 8px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--tb-active);
-  background-color: var(--tb-active-bg);
-  border-radius: var(--radius-sm);
-}
-
-#app .screen-filters {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--tb-border);
-}
-
-#app .screen-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--tb-text-sub);
-}
-
-/* 搜索框：紧凑输入（num 等宽，§3.4 规格） */
-#app .screen-search {
-  width: 180px;
-  box-sizing: border-box;
-  height: 28px;
-  padding: 0 8px;
-  color: var(--tb-text);
-  font-family: var(--font-num);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  background-color: var(--tb-bg);
-  border: 1px solid var(--tb-border);
-  border-radius: var(--radius-sm);
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-#app .screen-search:focus {
-  outline: none;
-  border-color: var(--tb-active);
-  box-shadow: 0 0 0 3px var(--tb-active-bg);
-}
-
-/* 密集宽表（18 列）：单元格收窄一档（领涨看板专属口径，见 UI_SPEC §3.16 v2.65） */
-#app .screen-leaders-wrap .trade-table th,
-#app .screen-leaders-wrap .trade-table td {
-  padding: 6px 10px;
-}
-
-#app .trade-table th.screen-sortable {
-  text-align: right;
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-
-#app .trade-table th.screen-sortable:hover {
-  color: var(--tb-active);
-}
-
-/* 概念列：次要色 + 省略（完整列表在行悬浮 title） */
-#app .screen-concepts {
-  max-width: 190px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 11px;
-  color: var(--tb-text-sub);
-}
-
-/* 本月新进红点（涨语义色，悬浮提示完整口径） */
-#app .screen-new-dot {
-  display: inline-block;
-  position: relative;
-  top: -6px;
-  margin-left: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background-color: var(--up);
-  cursor: help;
-}
-
-/* 口径说明：4 组横排（窄屏自动换列） */
-#app .screen-caliber {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--tb-border);
-}
-
-#app .screen-caliber-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--tb-text);
-  margin-bottom: 4px;
-}
-
-#app .screen-caliber ul {
-  margin: 0;
-  padding-left: 16px;
-  font-size: 11px;
-  line-height: 1.7;
-  color: var(--tb-text-sub);
-}
-
-/* ---- 选股中心移动端（≤768px） ---- */
-@media (max-width: 768px) {
-  #app .screen-heat-cloud {
-    height: 320px;
-  }
-
-  #app .screen-heat-sub {
-    flex-basis: 100%;
-  }
-
-  #app .screen-legend-bar {
-    width: 80px;
-  }
-
-  /* 领涨宽表隐藏转票据式列表（复用 .market-list 范式） */
-  #app .screen-leaders-wrap {
-    display: none;
-  }
-
-  #app .screen-leaders .market-list {
-    display: flex;
-    flex-direction: column;
-  }
-
-  #app .screen-search {
-    flex: 1 1 100%;
-    width: auto;
-  }
 }
 
 /* ==================== 概念管理页（/admin/concepts，§3.17） ==================== */
@@ -5626,7 +5363,7 @@ body {
 }
 
 /* ---------------- 选股雷达页（/radar 走势趋同，UI_SPEC §3.21） ---------------- */
-/* 页面骨架复用 .screener-page / .screener-scroll / .screener-main（§3.16）；统计带复用 .screen-overview / .screen-stat */
+/* 页面骨架复用 .screener-page / .screener-scroll / .screener-main（与策略页共用骨架）；统计带复用 .screen-overview / .screen-stat */
 
 /* 趋同卡 / 概念提及统计卡：.trade-card 默认无内边距（各卡自行声明），此处 12×14（移动端 10×12）与 .screen-overview 同档 */
 #app .radar-twins,
