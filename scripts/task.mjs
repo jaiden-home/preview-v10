@@ -28,12 +28,16 @@ const TASKS = {
     desc: '按 concept-data/concept-pool.json 重建 概念体系 → concepts + stock_concepts（同名概念沿用大类，新概念归 --category）',
     file: 'sync/concepts.mjs'
   },
+  'sync:tags': {
+    desc: '按 concept-data/concept-index.json 整表重建 标签多对多表 → tags + stock_tags（逐字镜像、一股多标签；--status 查看行数与 JSON 是否已更新）',
+    file: 'sync/tags.mjs'
+  },
   maintain: {
     desc: '统一维护：kline-daily（自动补漏+当日快照）→ timeshare（分时落库）；盘中跑用实时数据，收盘后重跑得终值',
     file: 'maintain.mjs'
   },
   'prune:stocks': {
-    desc: '删除退市股票 → stocks 行 + 外键级联（kline_daily / stock_concepts）；--codes= 显式列表，默认演练，--write 执行',
+    desc: '删除退市股票 → stocks 行 + 外键级联（kline_daily / stock_concepts / timeshare_daily / stock_tags）；--codes= 显式列表，默认演练，--write 执行',
     file: 'prune-stocks.mjs'
   }
 }
