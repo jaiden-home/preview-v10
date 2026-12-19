@@ -21,8 +21,11 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
   const [switching, setSwitching] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** 回溯交易日（null = 库内最新）；与 view.date 可能短暂不一致（在途 / 所选日无数据时回退） */
-  const [date, setDate] = useState<string | null>(null)
+  /** 回溯交易日（null = 库内最新）；与 view.date 可能短暂不一致（在途 / 所选日无数据时回退）。
+   *  初值跟随 SSR 首屏：页面默认直供库内最早交易日（v2.152），日期框预填该日并显示「回到最新」 */
+  const [date, setDate] = useState<string | null>(
+    initialView != null && initialView.date !== initialView.latestDate ? initialView.date : null
+  )
   const seq = useRef(0)
 
   /** 统一加载：仅采纳最后一次请求（防切组/切范围/切日期竞态）；请求在途期间保留旧看板；cur = 发起时的看板（失败回退日期用）；silent = 回测回填轮询，不置切换态 */

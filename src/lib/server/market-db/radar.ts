@@ -1,7 +1,7 @@
 import { getPickBacktest } from './pick'
 import { getThreadHeat } from './threads'
-import { getTwinsView, type TwinsQuery } from './twins'
-import type { RadarTwinsView } from '../../radar/twins'
+import { getEarliestTimeshareDate, getTwinsView, type TwinsQuery } from './twins'
+import type { RadarTwinsView, TwinScope } from '../../radar/twins'
 
 // ==================== 选股雷达完整视图（SSR 首屏与 /api/radar 共用）====================
 // 走势趋同看板（getTwinsView，按 日期×范围 缓存 5min）+ 策略选股回测（getPickBacktest）+ 主题链热度（getThreadHeat）
@@ -18,3 +18,7 @@ export const getRadarView = async (query: TwinsQuery): Promise<RadarTwinsView | 
   const threads = getThreadHeat(view.scope, refresh)
   return backtest == null && threads == null ? view : { ...view, backtest, threads }
 }
+
+/** 雷达页 SSR 首屏：时间回溯框默认值 = 库内最早已落库交易日（v2.152，用户 12-19；现为 2026-10-19），直供该日避免首屏再请求；库空 → null */
+export const getRadarDefaultView = async (scope: TwinScope, group: number): Promise<RadarTwinsView | null> =>
+  getRadarView({ scope, group, date: getEarliestTimeshareDate() })
