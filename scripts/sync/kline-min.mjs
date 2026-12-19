@@ -25,16 +25,18 @@ const TASK_ID = 'sync:timeshare'
 const CIRCUIT_LIMIT = 20 // 连续失败熔断阈值
 const NO_RETRY = { retries: 0, backoffs: [] } // 主趟快速失败（风控时及时熔断），末尾统一带退避重试
 
+// 表结构 + 按日索引（雷达按 trade_date 取全市场当日行，表超 20 万行后缺此索引会全表扫）。
 const DDL = `CREATE TABLE IF NOT EXISTS timeshare_daily (
   code       TEXT NOT NULL REFERENCES stocks(code) ON DELETE CASCADE,
   trade_date TEXT NOT NULL,              -- 交易日 YYYY-MM-DD
-  prev_close REAL,                       -- 昨收（payload prec）
-  points     INTEGER NOT NULL,           -- 原始分时点数（个股全日 267 / 指数 242，含 15:01~15:30 盘后点）
+  prev_close REAL,                       -- 昨收（除权参考价：day/query 取 payload prec；2026-10-19~12-09 一次性回填段按日线复权差额推得）
+  points     INTEGER NOT NULL,           -- 原始分时点数（day/query 个股全日 267 含 15:01~15:30 盘后点 / 指数 242；回填段 241）
   final      INTEGER NOT NULL DEFAULT 0, -- 1 = 收盘终值 / 0 = 盘中快照（收盘后重跑覆盖）
-  bars       TEXT NOT NULL,              -- 腾讯原始分时点 JSON：["HHMM 价格 累计量 累计额", …]（量：科创板=股，其余=手）
+  bars       TEXT NOT NULL,              -- 分时点 JSON：["HHMM 价格 累计量 累计额", …]（量：科创板=股，其余=手）
   updated_at TEXT NOT NULL,
   PRIMARY KEY (code, trade_date)
-)`
+);
+CREATE INDEX IF NOT EXISTS idx_timeshare_daily_date ON timeshare_daily(trade_date);`
 
 const today = () => nowStr().slice(0, 10)
 const toIsoDate = (d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`
