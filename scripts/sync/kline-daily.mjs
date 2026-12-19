@@ -15,8 +15,9 @@
 //      enabled 联动（停牌停用/复牌启用）仅在收盘后执行，防盘中未开盘股被误停用
 //   ⑤ 完整性：收盘且当日有行 → final_through = 今日；否则保持（= 数据完整到的交易日）
 //
-// 数据口径：不复权（与既有新浪回填一致）；量纲换算——日K 量(手)×100→股，实时额取
-//   qt [35] 第 3 段（精确到元），缺失时 [37](万)×1e4。手取整与股级精度差 <100 股/日，可忽略。
+// 数据口径：不复权（与既有新浪回填一致）；量纲换算——实时量 qt [36] 按手（×100→股），但科创板（688/689）
+//   该字段已是股（2026-12-19 实测：股×价/成交额 ≈ 1，按手换算则 ≈ 100）——以成交额校验自动判定，缺额时按板块前缀；
+//   实时额取 qt [35] 第 3 段（精确到元），缺失时 [37](万)×1e4。手取整与股级精度差 <100 股/日，可忽略。
 import { openDb, nowStr, loadTaskState, saveTaskState } from '../lib/db.mjs'
 import { sleep } from '../lib/http.mjs'
 import { fetchDayHistory } from '../lib/sina.mjs'
@@ -33,7 +34,7 @@ const num = (v) => {
 const today = () => nowStr().slice(0, 10)
 
 /** qt 实时字段 → 当日行情行；无行情 / 非今日时间戳 / 停牌未开盘（open≤0 或现价≤0）返回 null 不写。 */
-function quoteToRow(code, f, date) {
+export function quoteToRow(code, f, date) {
   if (!f) return null
   if (String(f[30] ?? '').slice(0, 8) !== date.replaceAll('-', '')) return null
   const open = num(f[5])
@@ -43,6 +44,14 @@ function quoteToRow(code, f, date) {
   if (!(open > 0 && close > 0)) return null
   const volume = num(f[36])
   const amount = num(String(f[35] ?? '').split('/')[2]) ?? (num(f[37]) != null ? num(f[37]) * 1e4 : null)
+  // 成交量 → 股：按手 ×100 是默认口径；科创板 [36] 已是股，用「量×100×价 / 成交额」校验（≈100 说明多乘了）自动纠正，缺额时按前缀
+  let shares = null
+  if (volume != null) {
+    const lots = Math.round(volume)
+    const ratio = amount != null && amount > 0 && close > 0 ? (lots * 100 * close) / amount : null
+    const alreadyShares = ratio != null ? ratio > 20 : /^(688|689)/.test(code)
+    shares = alreadyShares ? lots : lots * 100
+  }
   return {
     code,
     trade_date: date,
@@ -50,7 +59,7 @@ function quoteToRow(code, f, date) {
     high,
     low,
     close,
-    volume: volume != null ? Math.round(volume) * 100 : null,
+    volume: shares,
     amount
   }
 }
