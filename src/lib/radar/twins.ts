@@ -12,6 +12,9 @@
 //      **封板股单独成族**（主板 ≥ 9.8% / 双创 ≥ 19.8% / 北交所 ≥ 29.8%）：涨停平顶让振幅只反映盘中低点，族内不乘振幅因子，按形状聚类
 //   ⑤ 排序 = 组按平均涨幅降序（同幅按组内均得分），组内成员按涨幅降序（同幅按组内得分）
 
+import type { PickBacktestView } from './pick'
+import type { ThreadHeatView } from './threads'
+
 export interface TwinThresholds {
   /** 残差振幅倍数：个股残差振幅 ≥ ampFactor × 当日全市场残差振幅中位数（对标大盘，随市况自适应） */
   ampFactor: number
@@ -649,8 +652,10 @@ export interface TwinCluster {
   upCount: number
   /** 收盘封板成员数（主板 ≥ 9.8%、双创 ≥ 19.8%、北交所 ≥ 29.8%）；= size 即「涨停形态」组 */
   limitCount: number
-  /** 成员概念分布（一股一概念；按只数降序，同数按名称；无概念的成员不计） */
+  /** 成员主概念分布（stock_concepts 一股一概念；按只数降序，同数按名称；无概念的成员不计）——随视图下发，页面已不展示（v2.149 删除概念提及统计卡） */
   concepts: TwinConceptCount[]
+  /** 成员共同标签（stock_tags 多对多标签剔除泛化标签后，每股只取一个组内共有标签：共有只数最多 → 股内原序靠前；无共有标签的成员回落主概念；v2.140）——组卡片与组标题展示 */
+  commonTags: TwinConceptCount[]
   /** 成员按涨幅降序（同幅按组内得分） */
   members: TwinMember[]
 }
@@ -671,27 +676,149 @@ export const countConcepts = (members: TwinMember[]): TwinConceptCount[] => {
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
 
-export interface TwinConceptStat {
-  name: string
-  /** 提及该概念的趋同组数 */
-  groups: number
-  /** 这些组内属于该概念的成员只数 */
-  stocks: number
-}
-
 /**
  * 名称定序（码点序）：客户端组件在 SSR 与水合时各算一次，`localeCompare` 会随运行环境默认 locale 变化
  * （Node en-US 按码点 / 浏览器 zh-CN 按拼音），导致同分概念顺序不一致 → Hydration mismatch，故禁用。
  */
 const compareName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
-/** 概念提及统计（跨组汇总各组 concepts）：按只数降序（用户 12-16 拍板「按个数排序」）、同数按提及组数降序、再按名称码点序（两端一致） */
-export const conceptMentionStats = (
-  groups: ReadonlyArray<{ concepts: ReadonlyArray<TwinConceptCount> }>
-): TwinConceptStat[] => {
-  const stats = new Map<string, TwinConceptStat>()
+// ==================== 泛化标签黑名单（v2.140，用户 12-19 拍板）====================
+// 趋同组「共同标签」只认主题 / 行业类标签；交易机制、指数成分、机构持股与资金行为、财务业绩与股性、
+// 资本运作事件、国资政策属性、地域板块这七类几乎每股都有（融资融券 3423 / 5221 只），不参与共同标签计数。
+// 名称逐项来自 stock_tags 实际值；后缀 / 正则规则覆盖上游刷新后的同族新名。
+
+/** 后缀 / 前缀规则（任一命中即泛化） */
+const GENERIC_TAG_PATTERNS: RegExp[] = [
+  /指数$/, // 茅指数 / 最近情绪指数 / 增发预案指数 / 制造指数 …
+  /成[份分]$/, // MSCI成份 / 创业成份 / 深证综指成分
+  /重仓$/, // 机构重仓 / QFII重仓 / 社保重仓 / 北上重仓 …
+  /新进$/, // QFII新进 / 私募新进 / 社保新进 / 保险新进
+  /持股$/, // 高盛持股 / 养老金持股 / 大基金持股 / 各国主权基金持股 …（例外见 GENERIC_TAG_ALLOW）
+  /板块$/, // 广东板块 / 杭州板块 … 地域板块，连带 医药板块 / 化工板块 等宽泛板块
+  /(?:国资|国企)改革$/, // 广东国资改革 / 上海国企改革 / 湖北国资改革 …
+  /^(?:20\d{2})?(?:年报|中报|一季报|三季报|半年报)(?:预增|预减|预亏|首亏|预升|预降|扭亏)/ // 2026中报预增 / 2025年报扭亏 / 中报预增
+]
+
+/** 「持股」后缀例外：产业资本持股具主题性（华为系 / 宇树系），保留为有效标签 */
+const GENERIC_TAG_ALLOW: ReadonlySet<string> = new Set(['华为持股', '宇树科技间接持股'])
+
+/** 精确匹配名单（按类别分组，便于增删；名字全部来自 stock_tags 真实值，12-19 真库扫描补漏） */
+// prettier-ignore
+const GENERIC_TAGS: ReadonlySet<string> = new Set([
+  // —— 交易机制 / 股通 / 指数成分 ——
+  '融资融券', '深股通', '沪股通', '深股通标的', '转融券标的', '转债标的', '两融标的', '含可转债', '可转债', '可转债预案',
+  '发可转债', '优先股', '创业板注册制', '注册制', '注册制次新股', '科创板做市股', '科创板做市商', '科创板做市标的',
+  '富时罗素', '纳入富时罗素', '罗素中盘', '罗素大盘', 'MSCI中国', 'MSCI', 'MSCI成份', 'MSCI成份股', 'MSCI成分', 'MSCI成分股',
+  'MSCI中盘', '标普', '标普尔', '标普道琼斯', '标普道琼斯中国', '标准普尔', '陆股通重仓', '陆股通活跃', '创业板综', '中证500',
+  '中证100', '上证380', '上证180', '上证180_', '上证50', '深证100R', '深证100', '深证成指', '深证综指', '深证综指成分',
+  '创业成份', '沪深300', '沪深300纳入', '央视50', '央视50_', '科创50', '科创板', '创业板', '科创企业同股同权', '科创成长层',
+  '科创次新股', '科创金融', '上海科创中心', '深成500', '情绪指数标的',
+  // —— 机构持股 / 资金行为 ——
+  '机构吸筹', '基金减仓', '基金增仓', '基金独门', 'QFII', '大基金概念', '大基金二期', '大基金三期', '养老金', '券商概念', '券商相关',
+  '券商金股', '券商并购重组', '外资券商影子股', '互联网券商', '信托概念', '信托业务', '参股基金', '员工持股计划', '股权激励',
+  '股权分散',
+  // —— 增减持 / 回购 / 解禁 / 质押 / 举牌 / 定增 ——
+  '回购计划', '回购', '回购完成', '回购提议', '回购增持', '股份回购', '注销式回购', '专项贷款回购', '回购专项贷款',
+  '回购增持再贷款', '即将解禁', '近已解禁', '本月解禁', '解禁', '限售解禁', '首发解禁', '增持计划', '拟增持', '增持',
+  '增持回购', '股东增持', '控股股东增持', '实控人增持', '高管增持', '管理层增持', '董事长增持', '兜底式增持', '专项贷款增持',
+  '增持专项贷款', '专项贷款', '减持计划', '拟减持', '减持', '股东减持', '控股股东减持', '高管减持', '定增预案', '定向增发',
+  '定增', '定增股', '定增破发', '定增落地', '定增扩产', '定增获批', '定增推进', '定增募资', '定增募投', '定增易主', '增发预案',
+  '破增发价股', '破增发价', '高质押股', '股权质押', '大股东质押', '举牌', '被举牌', '举牌概念', '险资举牌', '并购基金',
+  '回购注销', '不可减持新规', '不可减持',
+  // —— 财务业绩 / 股性 / 交易状态 ——
+  '连续亏损', '扣非亏损', '亏损股', '微利股', '破发股', '破发行价', '首日破发', '破发', '破净股', '破净资产', '长期破净',
+  '破净修复', '红利破净股', '红利破净', '破净', '低价股', '低价', '小盘低价', '百元股', '高价股', '绩优股', '绩优', '高分红股',
+  '高分红', '久不分红', '中期分红', '分红', '连续分红', '扭亏', '扭亏为盈', '业绩扭亏', '扭亏预期', '摘帽预期', 'ST摘帽预期',
+  '摘帽', 'ST摘帽', '近期摘帽', '摘帽博弈', 'ST板块', 'ST股', 'ST概念', '深ST板', '准ST股', '退市风险警示', '退市风险警示预期',
+  '撤销退市风险警示', '退市警示', '退市博弈', '面值退市博弈', '面值退市风险', 'ST涨跌幅放宽受益', '次新股', '新股与次新股',
+  '两年新股', '参股新股', '近端次新', '次新', '次新超跌', '次新预增', '业绩预增', '业绩预升', '业绩预降', '业绩预减', '业绩预亏',
+  '业绩增长', '业绩高增', '业绩高增长', '业绩反转', '业绩下滑', '业绩修复', '财报高增长', '预盈预增', '预亏预减', '预增',
+  '送转潜力', '高送转', '送转填权', '送转预期', '送转超跌', '小盘股', '微盘股', '微小盘股', '超微盘股', '小盘', '小盘成长',
+  '小盘价值', '中盘股', '大盘股', '罗素小盘', '权重股', '超跌股', '低市净率', '低市盈率', '高股息', '高股息股', '风险提示',
+  '最近多板', '转板A股', '控制权变更', '昨曾涨停', '周期股', '非周期股', '题材股', '红利股', '高成长股', '价值股', '活跃股',
+  '不活跃股', '活跃小盘国企', '活跃小盘非融', '近期强势', '年度强势', '近期弱势', '白马股', '龙头股', '趋势股', '反转股', '困境反转',
+  '东方财富热股', '新进指标股', '前期暴炒股', 'AH股', '含H股', 'AB股', '含B股', 'H股', 'H股上市', 'H股上市筹划', '港股上市',
+  '深市A股',
+  // —— 资本运作事件 ——
+  '并购重组', '并购重组预案', '并购重组预期', '并购重组股', '并购', '并购整合', '并购预期', '重组', '重组概念', '重组预期',
+  '科技重组预期', '兵装重组概念', '大央企重组', '资产重组', '重大资产重组', '资产收购', '重组上市', '重组终止', '债务重组',
+  '股权转让', '控股权转让', '协议转让', '股权拍卖', '股权司法拍卖', '司法拍卖', '分拆上市', '分拆上市预期', '分拆预期',
+  '要约收购', '海外并购', '跨界并购', '战略重组', '私有化', '万达私有化', '实控人拟变更', '控股股东拟变更', '控股股东变更',
+  '控股股东破产清算', '重整', '重整概念', '重整预期', '重整完成', '重整投资人', '重整投资人招募', '重整投资协议', '预重整',
+  '庭外重组', '司法重整', '破产重整', '证监会立案', '立案调查', '证监会立案调查', '行政处罚', '诉讼', '诉讼仲裁', '村镇银行收购',
+  '拟发行H股', '股权冻结', '整体上市', '整体上市预期', '债转股', '借壳上市', '重新上市', '吸收合并', '近期复牌', '转债强赎',
+  '转债下修', '融资增加', '可融资',
+  // —— 国资 / 政策属性 ——
+  '央国企改革', '国企改革', '央企改革', '地方国企改革', '国资改革', '央企国企改革', '央企市值管理', '央企央资', '央企入主',
+  '央企整合', '央企50', '专精特新', '专精特新小巨人', '政府控股', '国资入股', '国资新进控股', '混改', '沪企改革',
+  // —— 地域（非「板块」后缀的地域标签）——
+  '深圳本地股', '徐翔概念股'
+])
+
+/** 泛化标签判定：不参与趋同组共同标签计数 */
+export const isGenericTag = (name: string): boolean =>
+  !GENERIC_TAG_ALLOW.has(name) && (GENERIC_TAGS.has(name) || GENERIC_TAG_PATTERNS.some((re) => re.test(name)))
+
+/**
+ * 组内共同标签（v2.140）：数据 = 多对多标签表 stock_tags（每股多个标签，列表保持股内原序：主概念在前）。
+ * 先剔除泛化标签；**每股只取一个**共同标签（用户 12-19 纠正：不是把一只股的所有标签都摊出来）——
+ * 候选 = 与组内至少 1 只其他成员共有的标签，取组内共有只数最多者，同数取成员股内原序最靠前者，再按名称码点序
+ * （排序键全组一致，成员间不会各选各的）；没有任何共有标签的成员回落到 stock_concepts 主概念（一股一概念）。
+ * 汇总为「标签 + 只数」，按只数降序、同数按名称码点序（两端一致）。
+ */
+export const countCommonTags = (
+  members: ReadonlyArray<Pick<TwinMember, 'code' | 'concept'>>,
+  tagsByCode: ReadonlyMap<string, readonly string[]> | undefined
+): TwinConceptCount[] => {
+  const own = members.map((m) => (tagsByCode?.get(m.code) ?? []).filter((t) => !isGenericTag(t)))
+  const total = new Map<string, number>()
+  const minPos = new Map<string, number>()
+  for (const list of own) {
+    list.forEach((t, pos) => {
+      total.set(t, (total.get(t) ?? 0) + 1)
+      const cur = minPos.get(t)
+      if (cur == null || pos < cur) minPos.set(t, pos)
+    })
+  }
+  /** 组内优先级：共有只数多者先；同数取成员股内原序最靠前者；再按名称码点序 */
+  const better = (a: string, b: string): boolean => {
+    const ca = total.get(a) ?? 0
+    const cb = total.get(b) ?? 0
+    if (ca !== cb) return ca > cb
+    const pa = minPos.get(a) ?? 0
+    const pb = minPos.get(b) ?? 0
+    return pa !== pb ? pa < pb : compareName(a, b) < 0
+  }
+  const counts = new Map<string, number>()
+  members.forEach((m, i) => {
+    let pick: string | null = null
+    for (const t of own[i] ?? []) {
+      if ((total.get(t) ?? 0) >= 2 && (pick == null || better(t, pick))) pick = t
+    }
+    const name = pick ?? m.concept
+    if (name != null) counts.set(name, (counts.get(name) ?? 0) + 1)
+  })
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || compareName(a.name, b.name))
+}
+
+/** 跨组标签提及统计条目 */
+export interface TwinTagStat {
+  name: string
+  /** 提及该标签的趋同组数 */
+  groups: number
+  /** 这些组内属于该标签的成员只数 */
+  stocks: number
+}
+
+/** 共同标签跨组提及统计（趋同卡卡头「出现最多」）：按提及组数降序 → 只数降序 → 名称码点序（客户端派生，两端一致） */
+export const tagMentionStats = (
+  groups: ReadonlyArray<{ commonTags: ReadonlyArray<TwinConceptCount> }>
+): TwinTagStat[] => {
+  const stats = new Map<string, TwinTagStat>()
   for (const g of groups) {
-    for (const c of g.concepts) {
+    for (const c of g.commonTags) {
       const cur = stats.get(c.name)
       if (cur) {
         cur.groups += 1
@@ -701,7 +828,7 @@ export const conceptMentionStats = (
       }
     }
   }
-  return [...stats.values()].sort((a, b) => b.stocks - a.stocks || b.groups - a.groups || compareName(a.name, b.name))
+  return [...stats.values()].sort((a, b) => b.groups - a.groups || b.stocks - a.stocks || compareName(a.name, b.name))
 }
 
 /** 封板判定：按板块涨停幅度（主板 10% / 双创 20% / 北交所 30%）留 0.2% 容差 */
@@ -748,6 +875,8 @@ const toMember = (c: TwinCurve): TwinMember => ({
 export interface TwinComputeOptions {
   /** 覆盖大盘基准曲线（测试注入：如全零 = 平盘大盘，残差退化为原始曲线）；缺省 = 全市场均值曲线 */
   market?: ArrayLike<number>
+  /** 多对多标签（code → stock_tags 标签名列表，服务端整表载入、保持股内原序）；缺省 = 无标签，组共同标签全部回落成员主概念 */
+  tags?: ReadonlyMap<string, readonly string[]>
 }
 
 /**
@@ -858,6 +987,7 @@ export const computeTwins = (
       upCount: list.filter((m) => m.close > 0).length,
       limitCount: list.filter((m) => isLimitUp(m.code, m.close)).length,
       concepts: countConcepts(list),
+      commonTags: countCommonTags(list, options.tags),
       members: list
     }
   }
@@ -919,4 +1049,8 @@ export interface RadarTwinsView extends TwinClusterResult {
   rules: TwinClusterRules
   /** 选中组下标（无组时 -1）及带曲线的成员 */
   selected: { index: number; members: TwinMemberCurve[] }
+  /** 策略选股回测（v2.142；库缺失 / 计算失败为 null；由 getRadarView 附加，纯聚类视图本身不含） */
+  backtest: PickBacktestView | null
+  /** 主题链热度（v2.148；threads.json / 库缺失为 null；由 getRadarView 附加） */
+  threads: ThreadHeatView | null
 }

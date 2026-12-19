@@ -27,6 +27,9 @@ npm-debug.log*
 dbdata/*.db
 dbdata/*.db-shm
 dbdata/*.db-wal
+# runtime data (选股雷达策略回测逐日选股结果，应用侧生成，可随时重算)
+dbdata/pick-backtest.json
+dbdata/pick-backtest.json.tmp-*
 
 # runtime data (market.db 维护任务状态)
 scripts/task_runs.json

@@ -5365,9 +5365,9 @@ body {
 /* ---------------- 选股雷达页（/radar 走势趋同，UI_SPEC §3.21） ---------------- */
 /* 页面骨架复用 .screener-page / .screener-scroll / .screener-main（与策略页共用骨架）；统计带复用 .screen-overview / .screen-stat */
 
-/* 趋同卡 / 概念提及统计卡：.trade-card 默认无内边距（各卡自行声明），此处 12×14（移动端 10×12）与 .screen-overview 同档 */
+/* 趋同卡 / 主题链热度卡：.trade-card 默认无内边距（各卡自行声明），此处 12×14（移动端 10×12）与 .screen-overview 同档；策略选股卡走 .strategy-card 自带内边距 */
 #app .radar-twins,
-#app .radar-concepts {
+#app .radar-threads {
   display: flex;
   flex-direction: column;
   padding: 12px 14px;
@@ -5522,6 +5522,12 @@ body {
   border-radius: var(--radius-sm);
 }
 
+/* 共同标签超出上限的「+N」溢出小标：虚线描边无底，区别于真实标签；悬浮 title 列出全部隐藏标签 */
+#app .radar-group-concept-tag.more {
+  background-color: transparent;
+  border: 1px dashed var(--tb-border);
+}
+
 /* 卡头：标题 + 命中数胶囊 + 口径说明（窄屏换行，口径右对齐贴齐内容区） */
 #app .radar-twins-head {
   display: flex;
@@ -5549,30 +5555,193 @@ body {
   color: var(--tb-text-sub);
 }
 
-/* 概念提及统计（统计带与趋同卡之间，卡头复用 .radar-twins-head）：概念胶囊平铺 = 名称 + 「N 组 · M 只」次要色等宽 */
-#app .radar-concept-stats {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px;
+/* 主题链热度卡（统计带之下、策略选股卡之上——v2.151 按用户 12-19 从策略卡之下移到顶部；v2.148）：链 × 日期矩阵；卡头复用 .radar-twins-head */
+#app .radar-threads-wrap {
+  overflow-x: auto;
 }
 
-#app .radar-concept-stat {
-  display: inline-flex;
-  flex-direction: row;
+/* 首列 = 链名 + 最新日叶概念小字；日期列最小 44px；列数由组件按已落库日数内联给定 */
+#app .radar-threads-grid {
+  display: grid;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
+  gap: 3px 4px;
+  min-width: 480px;
+}
+
+#app .radar-threads-date {
   font-size: 11px;
   line-height: 16px;
+  color: var(--tb-text-sub);
+  text-align: center;
+}
+
+#app .radar-threads-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-right: 8px;
+}
+
+#app .radar-threads-name-text {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
   color: var(--tb-text);
-  background-color: var(--tb-hover);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#app .radar-threads-tops {
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--tb-text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 单元格 = 只数·涨停数：底色 --tb-bg；按当日名次分档——前 3 链 红（热，A 股涨语义）、4~6 链 品牌蓝淡底（温）；最新日描边 */
+#app .radar-threads-cell {
+  font-size: 11px;
+  line-height: 22px;
+  text-align: center;
+  color: var(--tb-text-sub);
+  background-color: var(--tb-bg);
+  border-radius: var(--radius-sm);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+#app .radar-threads-cell.warm {
+  color: var(--tb-text);
+  background-color: var(--tb-active-bg);
+}
+
+#app .radar-threads-cell.hot {
+  font-weight: 600;
+  color: var(--up);
+  background-color: var(--up-bg);
+}
+
+/* 点火标记：涨停集中（≥3 只且 ≥30%）的链，红字加粗 + 红描边，与热度档叠加 */
+#app .radar-threads-cell.ignite {
+  font-weight: 600;
+  color: var(--up);
+  box-shadow: inset 0 0 0 1px var(--up);
+}
+
+#app .radar-threads-legend {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--tb-text-sub);
+}
+
+#app .radar-threads-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  background-color: var(--tb-bg);
   border-radius: var(--radius-sm);
 }
 
-#app .radar-concept-stat-num {
-  font-size: 10px;
+#app .radar-threads-legend i.warm {
+  background-color: var(--tb-active-bg);
+}
+
+#app .radar-threads-legend i.hot {
+  background-color: var(--up-bg);
+}
+
+#app .radar-threads-legend i.ignite {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--up);
+}
+
+/* 策略选股卡（统计带与主题链热度之下、趋同卡之上，v2.144 融合策略页范式）：规则卡 / 资产卡直接复用 §3.18 的 .strategy-card / .strategy-asset；
+   记录卡 v2.151 改为交易页记录卡范式（§3.11 .trade-tabs 持仓 / 成交记录 + .trade-table + .trade-list；决策流水带 v2.150 已删），
+   本页只补卡壳、头行布局与标的深链（其余全部复用 §3.11） */
+/* 持仓 / 成交记录卡：.trade-card 自身无内边距（标签头带通栏贴边），圆角经 overflow 裁切；
+   不用 .trade-records（其移动端规则去卡壳并让位交易坞，仅限交易页） */
+#app .radar-picks {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 头行：左侧 .trade-tabs 双标签铺满，右侧口径小字（最近 N 日 · 回填中）垂直居中；底线由本行承担（.trade-tabs 自带底线收回） */
+#app .radar-picks-head {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 14px;
+  border-bottom: 1px solid var(--tb-border);
+}
+
+#app .radar-picks-head .trade-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: none;
+}
+
+#app .radar-picks-date {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
   color: var(--tb-text-sub);
+  white-space: nowrap;
+}
+
+/* 当前看板日期的成交行高亮（跨日账本与页面回溯联动；.strategy-table tr.picked 同款品牌蓝淡底 + 左侧色条，悬停不变色） */
+#app .radar-picks tbody tr.picked,
+#app .radar-picks .list-item.picked {
+  background-color: var(--tb-active-bg);
+  box-shadow: inset 2px 0 0 var(--tb-active);
+}
+
+/* 标的格整格深链（名称 + 代码）：默认继承色，悬停 / 聚焦转品牌蓝（与 .strategy-table a.cell-code-link 同款） */
+#app .radar-picks a.cell-code-link {
+  color: inherit;
+  transition: color 0.2s ease;
+}
+
+#app .radar-picks a.cell-code-link:hover,
+#app .radar-picks a.cell-code-link:focus-visible {
+  color: var(--tb-active);
+}
+
+@media (max-width: 768px) {
+  /* 头行换行：分段标签通栏（§3.11 滑块范式），口径小字另起一行靠右；宽表隐藏改回执票据（.trade-records 的隐藏规则不覆盖本卡，自行声明） */
+  #app .radar-picks-head {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-right: 0;
+  }
+
+  #app .radar-picks-head .trade-tabs {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+
+  #app .radar-picks-date {
+    justify-content: flex-end;
+    width: 100%;
+    padding: 4px 12px 6px;
+  }
+
+  #app .radar-picks .trade-table-wrap {
+    display: none;
+  }
 }
 
 /* 曲线叠加图：读数行（复用 .strategy-curve-readout）+ SVG（600×200 viewBox 拉伸铺满）+ 轴标 + 图例 */
@@ -5877,7 +6046,7 @@ body {
 
 @media (max-width: 768px) {
   #app .radar-twins,
-  #app .radar-concepts {
+  #app .radar-threads {
     padding: 10px 12px;
   }
 

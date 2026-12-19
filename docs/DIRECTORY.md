@@ -59,7 +59,7 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
 - `market/MarketCenter.tsx`：行情中心主组件（指数概览 + 板块榜单 + 自选收藏；搜索下拉、星标、深链看板、15s 轮询内聚于此）。
 - `market/StarButton.tsx`：自选星标按钮（行情中心）。
 
-- `radar/RadarCenter.tsx`：选股雷达页壳（/radar，UI_SPEC §3.21）：品牌工具栏 + 范围分段 + 分时日期徽标 + 刷新 + 缺数据引导空态；`TwinsBoard.tsx` 走势趋同分组看板（统计带 + 概念提及统计（跨组概念只数汇总，按个数排序只取前 9）+ 组切换网格卡片（概念标签全量平铺）+ 选中组分钟曲线叠加图十字光标读数 + 成员票据网格）。
+- `radar/RadarCenter.tsx`：选股雷达页壳（/radar，UI_SPEC §3.21）：品牌工具栏 + 范围分段 + 分时日期徽标 + 刷新 + 缺数据引导空态；`TwinsBoard.tsx` 走势趋同分组看板（统计带 + 主题链热度卡 `.radar-threads`（链 × 日期热力矩阵，按当日名次热 / 温 + 点火标记）+ 组切换网格卡片（共同标签平铺前 20 个 + 「+N」溢出小标：stock_tags 多对多标签剔除泛化标签后每股只取一个组内共有标签，无共有回落主概念）+ 卡头「出现最多」跨组标签提及统计 + 选中组分钟曲线叠加图十字光标读数 + 成员票据网格；主题链热度与趋同卡之间的策略选股三卡（v2.144 融合策略页范式，样式复用 `.strategy-*`规则 → 成交记录 → 资产；决策流水带 v2.150 已删）：规则卡 `.radar-pick-rules`（徽章 + 总则 + 三阶段参数表：买入 / 持仓 / 卖出）+ 持仓 / 成交记录 `.radar-picks`（v2.151 交易页记录卡范式：`.trade-tabs` 双标签 + 桌面 `.trade-table` + 移动端 `.trade-list` 回执票据；持仓 = 已买入未到 T+2 收的入选（现价轮询行情），成交记录 = 最近 10 个回测日里已结算（status ok）的入选、每笔成交一行（买入行 / 卖出行）、时间新→旧、当前看板日行高亮，列序 时间 · 方向 · 标的 · 持仓时间（N 天）· 标签 · 组 · 收益；入选名单不再展示）+ 资产 `.strategy-asset.radar-pick-asset`（账户条 + 净值曲线，点击曲线回溯）。
 
 - `admin/ConceptAdmin.tsx`：概念管理页主组件（/admin/concepts，UI_SPEC §3.17）：统计带与工具行单卡 + 大类卡片网格（概念折叠面板，展开查看成分股（只读））+ 新增/编辑弹窗；写操作经 /api/admin/concepts。
 
@@ -100,14 +100,14 @@ React UI 组件，按页面域分子目录（`terminal/` 行情终端、`trading
     - `periods.ts`：周期兜底计划（原生周期透传，缺口周期基周期拉取 + 本地聚合）。
     - `contract.ts`：provider 契约测试套件（新数据源上线须通过）。
     - `tencent/`：腾讯数据源实现（`http` 传输 / `parse` 协议解析 / `quote`（含批量）·`kline`·`timeshare`·`search`·`ranking` 接口 / `index` 组装与缓存策略）。
-  - `market-db/`：行情快照库访问（`db.ts` node:sqlite 只读单例；`twins.ts` 走势趋同数据服务（timeshare_daily 解析 → `lib/radar/twins` 聚类，按 日期×范围 缓存 5min，`twins.smoke.test.ts` 真库冒烟）；`concepts.ts` 概念体系管理域——唯一写入口（短生命周期可写连接 + 事务 + sort normalize），`concepts.test.ts` 内存夹具单测）。
+  - `market-db/`：行情快照库访问（`db.ts` node:sqlite 只读单例；`radar.ts` 选股雷达完整视图 `getRadarView`（聚类看板 + 策略回测 + 主题链热度，独立模块避免 twins ↔ pick 循环引用）；`pick.ts` 策略回测数据服务——逐个已落库交易日跑 `pickPersistentStocks`（入组池 + 选股结果按 日期×范围 持久化 `dbdata/pick-backtest.json`，gitignore；策略指纹变化全量重算、盘中快照日 5min 重算；某日选股依赖其前 lookback−1 日已持久化的入组池），每请求 1.5s 预算增量回填 + `pending` 客户端轮询，T+1 收益按 kline_daily 读取时解析；`threads.ts` 主题链热度数据服务——读 `concept-data/threads.json`（用户可编辑链定义）+ `stock_tags`（剔泛化）+ `readStoredPools` 已持久化入组池 → `summarizeThreadHeat`，按范围缓存 5min；`twins.ts` 走势趋同数据服务（timeshare_daily 解析 → `lib/radar/twins` 聚类，按 日期×范围 缓存 5min，`twins.smoke.test.ts` 真库冒烟）；`concepts.ts` 概念体系管理域——唯一写入口（短生命周期可写连接 + 事务 + sort normalize），`concepts.test.ts` 内存夹具单测）。
   - `cache.ts`：TTL 缓存（含在途请求去重）。
   - `concept-cards-data.ts`：概念卡片数据集（读仓库根 `concept-data/*.json`（按名排除 `concept-pool.json`），限并发解析 + 规范化 + 检索串预计算，按代码升序，进程内缓存；目录缺失返回 `missing`）。
   - `concept-pool-data.ts`：概念池读写（`concept-data/concept-pool.json`：每次请求直读、结构非法标记 `invalid`；写入 = 串行化 + 纯函数变更 + 临时文件 rename 原子替换，`ConceptPoolWriteError` 携带错误码）。
   - `rate-limit.ts`：按 IP 滑动窗口限流。
   - `schemas.ts` / `env.ts`：zod 接口参数校验与环境变量解析。
   - `api.ts` / `logger.ts`：路由层公共封装与 pino 结构化日志。
-- `radar/`：走势趋同纯函数域（环境无关，带测试）——`twins.ts` 腾讯分时点解析 → 分钟涨跌幅曲线 → 候选池（按范围：异动上涨 / 异动下跌 / 全部）→ 相似度 = 最佳时移相关（k-Shape SBD 口径）× 振幅因子 → 平均连接层次聚类（NN-chain + 切树 + 回填 + 修剪；封板股单独成族、族内不乘振幅因子）→ 组与成员按涨幅降序；`RadarTwinsView` 视图模型 SSR 与 /api/radar 共用。
+- `radar/`：走势趋同纯函数域（环境无关，带测试）——`twins.ts` 腾讯分时点解析 → 分钟涨跌幅曲线 → 候选池（按范围：异动上涨 / 异动下跌 / 全部）→ 相似度 = 最佳时移相关（k-Shape SBD 口径）× 振幅因子 → 平均连接层次聚类（NN-chain + 切树 + 回填 + 修剪；封板股单独成族、族内不乘振幅因子）→ 组与成员按涨幅降序；`RadarTwinsView` 视图模型 SSR 与 /api/radar 共用；`pick.ts` 策略选股「适度强势」纯函数（带测试，p4）：选股池 = 当日入组且非涨停，条件 = 3% ≤ 今日涨幅 < 7% 且 所属组 6~10 只（`PICK_RULES{topN, lookback, closeMin, closeMax, groupMin, groupMax}`），排序 = 贴近 5% → 组规模贴近 8 → 代码取前 5；`poolOfGroups` 产出当日入组池（服务端按日持久化）；回测 `summarizeBacktest`（逐日等权收益复利净值 + 胜率 / 回撤，`PickBacktestView` 随雷达视图下发，策略指纹 `PICK_STRATEGY_KEY`），客户端由视图派生；成交口径 p3 `resolveTrade`（入选次日开盘买 → 再次日收盘卖，一字板放弃，带测试）；缠论简化 `mergeBars/findFractals/buildStrokes/findPivot/chanPosition`（中枢位置仅作展示列，带测试）；`threads.ts` 主题链热度纯函数（带测试）：链定义 `[{name, tags[]}]`（仓库根 `concept-data/threads.json`，13 条链起步，一标签归先定义的链）→ 逐日链内去重只数 / 涨停 / 均涨幅 / 当日名次 / 叶概念前 3（`summarizeThreadHeat`）。
 - 根级文件：`fundamental.ts`（基本面展示回溯与信息表格渲染）、`i18n.ts`（中英双语文案，`#en-US` hash 兼容原 SPA）、`watchlist.ts`（自选收藏 localStorage 存取，行情中心使用）、`concepts.ts`（概念管理视图类型（环境无关，两端共用）——全景/概念行/大类分组/成分行 + 写动作结构，/admin/concepts 与 /api/admin/concepts 共用）、`concept-cards.ts`（概念卡片视图类型域（环境无关，两端共用，带测试）——个股 JSON 规范化 / 全字段检索串 / 关键词 + 概念 AND 过滤 / 已入概念池个股后置排序 / 分页钳制 / URL 构造，/concepts 服务端与客户端共用）、`concept-pool.ts`（概念池纯函数域（环境无关，两端共用，带测试）——文件解析 / 序列化、create / rename / delete / assign（每股独占一个概念）、视图模型（股票名补全）+ 代码 → 概念索引）。
 
 ## scripts/

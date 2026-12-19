@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server'
 import { allowRequest, jsonError, jsonOk, requestIdOf } from '@/lib/server/api'
 import { requestLogger } from '@/lib/server/logger'
 import { TWIN_SCOPES, type TwinScope } from '@/lib/radar/twins'
-import { getTwinsView } from '@/lib/server/market-db/twins'
+import { getRadarView } from '@/lib/server/market-db/radar'
 import { marketDbExists } from '@/lib/server/market-db/db'
 
 export const dynamic = 'force-dynamic'
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
     return jsonError(400, 'bad_group', 'group must be a non-negative integer')
   }
   try {
-    const view = await getTwinsView({
+    const view = await getRadarView({
       scope: scopeParam ?? 'abnormal-up',
       group,
       refresh,

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import ThemeToggle from '@/components/terminal/ThemeToggle'
 import { useLocale } from '@/components/terminal/useLocale'
 import { fetchTwinsRequest } from '@/lib/chart/api'
@@ -25,9 +25,13 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
   const [date, setDate] = useState<string | null>(null)
   const seq = useRef(0)
 
-  /** 统一加载：仅采纳最后一次请求（防切组/切范围/切日期竞态）；请求在途期间保留旧看板；cur = 发起时的看板（失败回退日期用） */
+  /** 统一加载：仅采纳最后一次请求（防切组/切范围/切日期竞态）；请求在途期间保留旧看板；cur = 发起时的看板（失败回退日期用）；silent = 回测回填轮询，不置切换态 */
   const load = useCallback(
-    async (q: { scope: TwinScope; group: number; date?: string; refresh?: boolean }, cur: RadarTwinsView | null) => {
+    async (
+      q: { scope: TwinScope; group: number; date?: string; refresh?: boolean },
+      cur: RadarTwinsView | null,
+      silent = false
+    ) => {
       const id = ++seq.current
       const result = await fetchTwinsRequest(q)
       if (id !== seq.current) {
@@ -37,14 +41,18 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
         setView(result.view)
         setError(null)
       } else {
-        setError(t(result.message))
+        if (!silent) {
+          setError(t(result.message))
+        }
         if (q.date != null) {
           // 所选日无数据（非交易日 / 未落库）：日期框回退到当前看板的实际日期
           setDate(cur == null || cur.date === cur.latestDate ? null : cur.date)
         }
       }
-      setSwitching(false)
-      setRefreshing(false)
+      if (!silent) {
+        setSwitching(false)
+        setRefreshing(false)
+      }
     },
     [t]
   )
@@ -71,8 +79,8 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
     setRefreshing(true)
     void load({ scope, group: view?.selected.index ?? 0, date: date ?? undefined, refresh: true }, view)
   }
-  /** 日期回溯：空值 = 回到最新；超出库内已落库范围（earliestDate ~ latestDate）直接忽略；非交易日由服务端 404 回退 */
-  const pickDate = (value: string): void => {
+  /** 日期回溯：空值 = 回到最新；超出库内已落库范围（earliestDate ~ latestDate）直接忽略；非交易日由服务端 404 回退（回测曲线点击也走此处） */
+  const pickDate = (value: string | null): void => {
     const next = value || null
     if (next === date || refreshing) {
       return
@@ -92,6 +100,30 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
     root?.classList.toggle('dark', next)
     window.setTimeout(() => root?.classList.remove('theme-switching'), 50)
   }
+
+  /** 回测按预算增量回填（首次冷启动分多次请求补齐）：视图 pending > 0 且空闲时静默轮询，不置切换态、保留看板 */
+  const busyRef = useRef(false)
+  useEffect(() => {
+    busyRef.current = switching || refreshing
+  }, [switching, refreshing])
+  useEffect(() => {
+    const pending = view?.backtest?.pending ?? 0
+    if (pending <= 0 || switching || refreshing) {
+      return
+    }
+    const cur = view
+    if (cur == null) {
+      return
+    }
+    const id = window.setTimeout(() => {
+      // 定时器触发时用户可能已发起切组 / 切日期：在途则放弃本轮（effect 会在空闲后重新调度）
+      if (busyRef.current) {
+        return
+      }
+      void load({ scope, group: cur.selected.index, date: date ?? undefined }, cur, true)
+    }, 600)
+    return () => window.clearTimeout(id)
+  }, [view, scope, date, switching, refreshing, load])
 
   const busy = refreshing || switching
 
@@ -168,7 +200,7 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
 
           {view != null ? (
             <div className={refreshing ? 'radar-board-pending' : undefined} aria-busy={refreshing}>
-              <TwinsBoard view={view} switching={switching} onSelectGroup={selectGroup} />
+              <TwinsBoard view={view} switching={switching} onSelectGroup={selectGroup} onPickDate={pickDate} />
             </div>
           ) : (
             <section className="trade-card">

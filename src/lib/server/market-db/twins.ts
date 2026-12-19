@@ -11,6 +11,7 @@ import {
   type TwinClusterRules,
   type TwinScope
 } from '../../radar/twins'
+import type { PickBacktestView } from '../../radar/pick'
 import { TTLCache } from '../cache'
 import { getMarketDb, marketDbExists } from './db'
 
@@ -28,7 +29,7 @@ export { TWIN_CLUSTER_RULES, TWIN_RULES } from '../../radar/twins'
 
 // ==================== 走势趋同数据服务（仅服务端，只读查询） ====================
 // 数据源 = timeshare_daily（sync:timeshare 落库的腾讯分时点，本项目唯一自建表）+ kline_daily（量比）
-// + stock_concepts（概念）。曲线 / 候选池 / 相似度 / 聚类口径全部在 lib/radar/twins（带测试）。
+// + stock_concepts（成员主概念，供概念提及统计卡与共同标签兜底）+ stock_tags（多对多标签，供组卡片共同标签）。曲线 / 候选池 / 相似度 / 聚类口径全部在 lib/radar/twins（带测试）。
 // 两级视图：聚类结果（全部组的成员指标，无曲线）按 scope 缓存 5min；曲线只按选中组随请求装配。
 
 interface RawRow {
@@ -66,6 +67,24 @@ export interface TwinsComputation {
 
 const hasTable = (db: DatabaseSync, name: string): boolean =>
   db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name) != null
+
+/** 多对多标签表（stock_tags）整表载入为 code → 标签名列表（按 pos 保持股内原序：主概念在前，供同数 tie-break）；表缺失 → 空表（组共同标签全部回落成员主概念） */
+const loadTagsByCode = (db: DatabaseSync): Map<string, string[]> => {
+  const map = new Map<string, string[]>()
+  if (!hasTable(db, 'stock_tags')) {
+    return map
+  }
+  const rows = db.prepare('SELECT code, tag_name name FROM stock_tags ORDER BY code, pos').all() as unknown as {
+    code: string
+    name: string
+  }[]
+  for (const r of rows) {
+    const list = map.get(r.code)
+    if (list) list.push(r.name)
+    else map.set(r.code, [r.name])
+  }
+  return map
+}
 
 /** 读取最近（或指定）交易日的分时并聚类（规则固定 TWIN_CLUSTER_RULES）；表缺失 / 该日无分时返回 null */
 export const loadTwins = (db: DatabaseSync, scope: TwinScope, date?: string | null): TwinsComputation | null => {
@@ -130,7 +149,9 @@ export const loadTwins = (db: DatabaseSync, scope: TwinScope, date?: string | nu
       lastIdx: series.lastIdx
     })
   }
-  const result = computeTwins(candidates, scope, TWIN_RULES, TWIN_CLUSTER_RULES)
+  const result = computeTwins(candidates, scope, TWIN_RULES, TWIN_CLUSTER_RULES, {
+    tags: candidates.length > 0 ? loadTagsByCode(db) : undefined
+  })
   if (result == null) {
     return null
   }
@@ -146,8 +167,12 @@ export const loadTwins = (db: DatabaseSync, scope: TwinScope, date?: string | nu
   }
 }
 
-/** 从聚类结果装配视图（选中组越界时回落到第 0 组；无组时 selected 为空） */
-export const buildTwinsView = (comp: TwinsComputation, groupIndex: number): RadarTwinsView => {
+/** 从聚类结果装配视图（选中组越界时回落到第 0 组；无组时 selected 为空）；backtest 由 getRadarView 附加（纯聚类视图为 null） */
+export const buildTwinsView = (
+  comp: TwinsComputation,
+  groupIndex: number,
+  backtest: PickBacktestView | null = null
+): RadarTwinsView => {
   const { result, rows } = comp
   const index = result.groups.length === 0 ? -1 : Math.min(Math.max(0, groupIndex), result.groups.length - 1)
   const cluster = index >= 0 ? result.groups[index] : undefined
@@ -160,7 +185,9 @@ export const buildTwinsView = (comp: TwinsComputation, groupIndex: number): Rada
     scope: comp.scope,
     thresholds: TWIN_RULES,
     rules: comp.rules,
-    selected: { index, members: cluster ? clusterCurves(rows, result.length, cluster) : [] }
+    selected: { index, members: cluster ? clusterCurves(rows, result.length, cluster) : [] },
+    backtest,
+    threads: null
   }
 }
 

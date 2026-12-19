@@ -4,12 +4,14 @@ import {
   clusterCurves,
   clusterTwins,
   computeTwins,
-  conceptMentionStats,
+  countCommonTags,
   curveMetrics,
+  isGenericTag,
   isLimitUp,
   minuteLabel,
   pctSeriesFromPoints,
   smoothSeries,
+  tagMentionStats,
   timeShareAxis,
   TWIN_CLUSTER_RULES,
   type TwinCandidate
@@ -274,12 +276,24 @@ describe('computeTwins', () => {
       { name: '精密制造', count: 1 }
     ])
     expect(result!.groups[0]!.concepts).toEqual([{ name: '液冷服务器', count: 3 }])
-    // 跨组概念提及统计：三个概念各被 1 组提及 → 按只数降序（5 / 3 / 1，与提及组数口径同序）
-    expect(conceptMentionStats(result!.groups)).toEqual([
-      { name: '机器人部件', groups: 1, stocks: 5 },
-      { name: '液冷服务器', groups: 1, stocks: 3 },
-      { name: '精密制造', groups: 1, stocks: 1 }
+    // 共同标签（v2.140）：stock_tags 注入后按组内 ≥2 只共有汇总，泛化标签不计；仅泛化 / 无标签的成员回落主概念
+    const tags = new Map<string, string[]>([
+      ['A0', ['融资融券', '减速器', '人形机器人']],
+      ['A1', ['融资融券', '减速器']],
+      ['A2', ['减速器', '人形机器人', '机器人概念', '华为持股']],
+      ['A3', ['融资融券', '深股通']], // 只有泛化标签 → 视为无共同标签，回落主概念 机器人部件
+      ['A4', ['人形机器人', '广东板块']],
+      ['A5', ['人形机器人', '2026中报预增', 'QFII重仓']] // 持有共有标签时不回落（精密制造 不出现）
     ])
+    const tagged = computeTwins(rows, 'abnormal-up', undefined, rules, { ...flat, tags })!
+    // 每股只取一个共有标签：人形机器人 组内 4 只共有 > 减速器 3 只 → A0 / A2 / A4 / A5 都选它，A1 只共有减速器
+    expect(tagged.groups[1]!.commonTags).toEqual([
+      { name: '人形机器人', count: 4 },
+      { name: '减速器', count: 1 }, // A1；同数按名称码点序：减 U+51CF < 机 U+673A
+      { name: '机器人部件', count: 1 } // A3 回落主概念
+    ])
+    expect(tagged.groups[0]!.commonTags).toEqual([{ name: '液冷服务器', count: 3 }]) // B 组无标签 → 全部回落主概念
+    expect(tagged.groups[1]!.concepts).toEqual(result!.groups[1]!.concepts) // 主概念口径不受标签影响
     // 现价 = 昨收 10 × (1 + 涨幅)
     const a0 = result!.groups[1]!.members.find((m) => m.code === 'A0')
     expect(a0?.close).toBeCloseTo(5, 1)
@@ -378,39 +392,211 @@ describe('computeTwins', () => {
   })
 })
 
-describe('conceptMentionStats', () => {
-  it('跨组汇总：只数降序 → 提及组数降序（CPO 被 3 组提到但只数少，排在 5 只的通信设备之后）；无概念 / 空输入 → 空', () => {
+describe('tagMentionStats（趋同卡卡头「出现最多」，v2.140）', () => {
+  it('跨组汇总各组 commonTags：提及组数降序 → 只数降序 → 名称码点序；空输入 → 空', () => {
     const groups = [
       {
-        concepts: [
-          { name: 'PCB', count: 2 },
-          { name: 'CPO', count: 1 }
+        commonTags: [
+          { name: '海南自贸', count: 6 },
+          { name: '机器人概念', count: 2 }
         ]
       },
       {
-        concepts: [
-          { name: 'PCB', count: 2 },
-          { name: 'CPO', count: 1 }
+        commonTags: [
+          { name: '海南自贸', count: 4 },
+          { name: '机器人概念', count: 3 },
+          { name: 'PCB', count: 2 }
         ]
       },
       {
-        concepts: [
-          { name: 'CPO', count: 1 },
-          { name: '自动化设备', count: 2 }
+        commonTags: [
+          { name: 'PCB', count: 1 },
+          { name: 'CPO', count: 1 }
         ]
       },
-      { concepts: [{ name: '通信设备', count: 5 }] },
-      // 同只数同组数：按名称码点序定序（通 U+901A < 锂 U+9502），不随 locale 变化——SSR 与水合一致
-      { concepts: [{ name: '锂电池概念', count: 2 }] },
-      { concepts: [] }
+      { commonTags: [] }
     ]
-    expect(conceptMentionStats(groups)).toEqual([
-      { name: '通信设备', groups: 1, stocks: 5 },
-      { name: 'PCB', groups: 2, stocks: 4 },
-      { name: 'CPO', groups: 3, stocks: 3 },
-      { name: '自动化设备', groups: 1, stocks: 2 },
-      { name: '锂电池概念', groups: 1, stocks: 2 }
+    expect(tagMentionStats(groups)).toEqual([
+      { name: '海南自贸', groups: 2, stocks: 10 },
+      { name: '机器人概念', groups: 2, stocks: 5 },
+      { name: 'PCB', groups: 2, stocks: 3 },
+      { name: 'CPO', groups: 1, stocks: 1 }
     ])
-    expect(conceptMentionStats([])).toEqual([])
+    // 同组数同只数：按名称码点序（CPO < PCB）
+    expect(
+      tagMentionStats([{ commonTags: [{ name: 'PCB', count: 1 }] }, { commonTags: [{ name: 'CPO', count: 1 }] }])
+    ).toEqual([
+      { name: 'CPO', groups: 1, stocks: 1 },
+      { name: 'PCB', groups: 1, stocks: 1 }
+    ])
+    expect(tagMentionStats([])).toEqual([])
+  })
+})
+
+describe('isGenericTag（泛化标签黑名单，v2.140）', () => {
+  it('精确名单：交易机制 / 机构持股 / 财务股性 / 资本运作 / 国资政策 各类命中', () => {
+    for (const name of [
+      '融资融券',
+      '深股通',
+      '创业板综',
+      '标准普尔',
+      '机构重仓',
+      '基金减仓',
+      '回购计划',
+      '增持',
+      '定增破发',
+      '连续亏损',
+      '破净股',
+      '次新股',
+      '业绩预增',
+      '小盘股',
+      '低市盈率',
+      '并购重组',
+      '股权转让',
+      '破产重整',
+      '央国企改革',
+      '专精特新',
+      '不可减持新规',
+      '活跃小盘国企',
+      '股权冻结',
+      '整体上市',
+      '反转股',
+      'AH股',
+      '价值股',
+      '政府控股',
+      '转债强赎'
+    ]) {
+      expect(isGenericTag(name)).toBe(true)
+    }
+  })
+
+  it('后缀规则：指数 / 成份·成分 / 重仓 / 新进 / 持股 / 板块 / 国资·国企改革；年报类正则含年份前缀', () => {
+    for (const name of [
+      '茅指数',
+      '最近情绪指数',
+      '创业成份',
+      'MSCI成分',
+      '机构重仓',
+      '社保重仓',
+      'QFII新进',
+      '高盛持股',
+      '广东板块',
+      '杭州板块',
+      '上海国企改革',
+      '2026中报预增',
+      '2025年报扭亏',
+      '中报预增',
+      '2026三季报首亏'
+    ]) {
+      expect(isGenericTag(name), name).toBe(true)
+    }
+    expect(isGenericTag('2026中报高增长')).toBe(false) // 正则只匹配 预增/预减/预亏/首亏/预升/预降/扭亏 前缀，不越界匹配其他词
+  })
+
+  it('「持股」后缀例外：产业资本持股保留；主题标签与正则易误伤词（重组蛋白 / 虚拟现实 / 模拟芯片 / 电力改革 / 参股银行）不命中', () => {
+    expect(isGenericTag('华为持股')).toBe(false)
+    expect(isGenericTag('宇树科技间接持股')).toBe(false)
+    for (const name of [
+      '机器人概念',
+      '减速器',
+      '重组蛋白',
+      '重组胶原蛋白',
+      '虚拟现实',
+      '虚拟电厂',
+      '模拟芯片',
+      '电力改革',
+      '油气改革',
+      '宽带中国',
+      '固态变压器SST',
+      '参股银行',
+      '参股券商',
+      '互联网保险',
+      '深圳特区',
+      '雄安新区',
+      '机械设备'
+    ]) {
+      expect(isGenericTag(name), name).toBe(false)
+    }
+  })
+})
+
+describe('countCommonTags（组内共同标签，每股只取一个，v2.140）', () => {
+  const m = (code: string, concept: string | null = null) => ({ code, concept })
+
+  it('用户示例：两只股共有「家电零部件」→ 组 = 家电零部件 2；各自独有的其他标签不摊出', () => {
+    const tags = new Map([
+      ['301252', ['人形机器人', '家电零部件', '汽车零部件', '融资融券']],
+      ['603320', ['节能环保', '电机', '家电零部件', '浙江板块']]
+    ])
+    expect(countCommonTags([m('301252', '制冷设备'), m('603320', '家电零部件')], tags)).toEqual([
+      { name: '家电零部件', count: 2 }
+    ])
+  })
+
+  it('每股只取组内共有只数最多的一个标签：三只共有 液冷服务器（3）时，CPO（2 只共有）不再摊出', () => {
+    const tags = new Map([
+      ['a', ['液冷服务器', 'CPO', '融资融券']],
+      ['b', ['液冷服务器', 'CPO']],
+      ['c', ['液冷服务器', '东数西算']]
+    ])
+    expect(countCommonTags([m('a'), m('b'), m('c')], tags)).toEqual([{ name: '液冷服务器', count: 3 }])
+  })
+
+  it('同数 tie-break 全组一致：先取成员股内原序最靠前者，再按名称码点序——两只股标签顺序相反也选同一个', () => {
+    // minPos：PCB = 0（a 首位）、CPO = 1、东数西算 = 0（b 首位）→ PCB 与 东数西算 同为 0 → 码点序 P(U+50) < 东(U+4E1C)
+    const tags = new Map([
+      ['a', ['PCB', 'CPO', '东数西算']],
+      ['b', ['东数西算', 'CPO', 'PCB']]
+    ])
+    expect(countCommonTags([m('a'), m('b')], tags)).toEqual([{ name: 'PCB', count: 2 }])
+    // 原序优先于码点序：CPO 在 a 为第 2 位、b 为第 1 位（minPos 0）→ 两只都选 CPO 而非 PCB（minPos 1）
+    const swapped = new Map([
+      ['a', ['PCB', 'CPO']],
+      ['b', ['CPO', 'PCB']]
+    ])
+    expect(countCommonTags([m('a'), m('b')], swapped)).toEqual([{ name: 'CPO', count: 2 }])
+  })
+
+  it('各组员选到不同标签时分别计数（A 只共有 X、B 只共有 Y）；泛化标签不参与：只有泛化 / 无标签 / 无映射的成员回落主概念（无主概念则不计）', () => {
+    const tags = new Map([
+      ['a', ['X概念', '融资融券']],
+      ['b', ['Y概念', 'X概念']], // X 2 只、Y 1 只（非共有）→ b 选 X
+      ['c', ['广东板块', '机构重仓']], // 全泛化 → 回落
+      ['d', ['机器人概念', '融资融券']] // 有主题标签但无组友共有 → 回落
+    ])
+    expect(countCommonTags([m('a'), m('b'), m('c', '机器人部件'), m('d', null)], tags)).toEqual([
+      { name: 'X概念', count: 2 },
+      { name: '机器人部件', count: 1 }
+    ])
+    expect(countCommonTags([m('a', '机器人部件'), m('b', '机器人部件')], undefined)).toEqual([
+      { name: '机器人部件', count: 2 }
+    ])
+    expect(countCommonTags([m('a')], undefined)).toEqual([])
+    expect(countCommonTags([], new Map())).toEqual([])
+  })
+
+  it('有共有标签的成员不回落主概念（c 无标签 → 回落 精密制造）；回落主概念与所选共有标签同名时合并计数', () => {
+    expect(
+      countCommonTags(
+        [m('a', '机器人部件'), m('b', '机器人部件'), m('c', '精密制造')],
+        new Map([
+          ['a', ['人形机器人']],
+          ['b', ['人形机器人']]
+        ])
+      )
+    ).toEqual([
+      { name: '人形机器人', count: 2 },
+      { name: '精密制造', count: 1 }
+    ])
+    // c 无标签 → 回落主概念 人形机器人，与 a/b 所选共有标签同名合并
+    expect(
+      countCommonTags(
+        [m('a', '机器人部件'), m('b', '机器人部件'), m('c', '人形机器人')],
+        new Map([
+          ['a', ['人形机器人']],
+          ['b', ['人形机器人']]
+        ])
+      )
+    ).toEqual([{ name: '人形机器人', count: 3 }])
   })
 })
