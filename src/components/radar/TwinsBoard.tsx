@@ -34,8 +34,8 @@ const NO_DAYS: PickBacktestDay[] = []
 /** 成交记录卡最多展示的最近回测日数（每日 ≤ topN 条，防卡片随时间无限增长；用户 12-19 要看的是账本而非单日） */
 const FILL_DAYS = 10
 
-/** 主题链热度矩阵展示的最近交易日数 */
-const THREAD_DAYS = 8
+/** 主题链热度矩阵展示的最近交易日数（v2.153 由 8 改 10，用户 12-20） */
+const THREAD_DAYS = 10
 
 /** 热度档（按当日各链名次，与池规模 / 链宽窄无关）：前 3 热、4~6 温、其余底色 */
 const heatClass = (rank: number): string => (rank >= 1 && rank <= 3 ? 'hot' : rank <= 6 ? 'warm' : '')

@@ -214,20 +214,6 @@ export const loadTwinsSafe = (scope: TwinScope, date?: string | null): TwinsComp
   }
 }
 
-/** 库内最早已落库分时交易日（雷达页默认回溯日；库缺失 / 表空 → null，页面回落最新） */
-export const getEarliestTimeshareDate = (): string | null => {
-  if (!marketDbExists()) {
-    return null
-  }
-  try {
-    const row = getMarketDb().prepare('SELECT MIN(trade_date) d FROM timeshare_daily').get() as
-      { d: string | null } | undefined
-    return row?.d ?? null
-  } catch {
-    return null
-  }
-}
-
 /** 缓存版视图（SSR 首屏与 /api/radar 共用；refresh=true 绕过缓存重算） */
 export const getTwinsView = ({ scope, group, refresh = false, date }: TwinsQuery): Promise<RadarTwinsView | null> => {
   const key = `market-db:twins:${date ?? 'latest'}:${scope}`

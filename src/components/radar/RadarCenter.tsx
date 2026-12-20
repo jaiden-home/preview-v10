@@ -22,11 +22,29 @@ export default function RadarCenter({ initialView }: { initialView: RadarTwinsVi
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   /** 回溯交易日（null = 库内最新）；与 view.date 可能短暂不一致（在途 / 所选日无数据时回退）。
-   *  初值跟随 SSR 首屏：页面默认直供库内最早交易日（v2.152），日期框预填该日并显示「回到最新」 */
+   *  初值跟随 SSR 首屏：默认最新日；URL `?date=` 深链时 SSR 已按该日直供，日期框预填并显示「回到最新」（v2.153） */
   const [date, setDate] = useState<string | null>(
     initialView != null && initialView.date !== initialView.latestDate ? initialView.date : null
   )
   const seq = useRef(0)
+
+  /** 所选日期落 URL `?date=`（v2.153，与策略页 `?from=&to=` 同法：replaceState 不触发导航）：刷新页面 SSR 按参数直供、回溯日不丢；
+   *  回到最新 / 所选日无数据回落时移除参数；URL 所指日无分时时 SSR 已回落最新，首屏顺带清掉失效参数 */
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (date == null) {
+      if (!url.searchParams.has('date')) {
+        return
+      }
+      url.searchParams.delete('date')
+    } else {
+      if (url.searchParams.get('date') === date) {
+        return
+      }
+      url.searchParams.set('date', date)
+    }
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [date])
 
   /** 统一加载：仅采纳最后一次请求（防切组/切范围/切日期竞态）；请求在途期间保留旧看板；cur = 发起时的看板（失败回退日期用）；silent = 回测回填轮询，不置切换态 */
   const load = useCallback(
